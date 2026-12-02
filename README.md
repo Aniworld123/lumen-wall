@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-40%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-43%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -43,6 +43,7 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
 | **Preview / program switching** | Separate PVW and PGM buses: click a scene to preview it (thumbnail + full inspection), then **TAKE** it to air with the transition of your choice. Program is always safe. |
+| **Multiview** | A thumbnail wall of every scene with live preview and PGM/PVW badges — click to preview, double-click to take it to air. |
 | **Chroma / luma key** | GPU (WebGL) colour keyer on image, video and camera layers, with key colour, tolerance, softness and spill suppression — drop a presenter over a background without external tools. |
 | **Colour correction & crop** | Per-layer brightness, contrast, saturation and blur, plus independent crop on every side. |
 | **Live data text** | Point any text layer at a JSON or plain-text URL; pick the field (`a.b[0].c`) and a refresh rate. Great for scores, prices, queue numbers and sensor readouts. |
@@ -65,6 +66,11 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 <div align="center">
 <img src="docs/screenshot-playlist.png" width="49%" alt="Playlist with cues and auto advance" />
 <img src="docs/screenshot-effects.png" width="49%" alt="Layer effects inspector" />
+</div>
+
+<div align="center">
+<img src="docs/screenshot-multiview.png" width="49%" alt="Multiview thumbnails with PGM/PVW badges" />
+<img src="docs/screenshot-chroma-key.png" width="49%" alt="Chroma key over a gradient" />
 </div>
 
 <div align="center">
@@ -175,6 +181,30 @@ Settings → **Web remote** → enable, pick a port (default `7801`) and an opti
   output on/off switches — updates arrive instantly over Server-Sent Events.
 * Add the address to your phone's home screen for a full-screen app feel.
 * If the page does not load, allow the app through your firewall (Windows asks on first run).
+
+### Automation & tally API
+
+The same HTTP server is a small control API, handy for Stream Deck-style pads, Bitfocus-style
+controllers, lighting desks, or your own scripts:
+
+| Request | Effect |
+|---|---|
+| `GET /api/state` | Full public state (scenes, outputs, playlist, blackout, freeze, preview) |
+| `GET /api/tally` | Compact tally: `{program, preview, blackout, freeze, scenes, outputs}` |
+| `GET /api/ping` | `{ok:true, name:'LumenWall', pinRequired}` |
+| `GET /events` | Server-Sent Events stream pushed on every change |
+| `POST /command` | `{type:'recall',sceneId}` · `{type:'preview',sceneId}` · `{type:'take'}` · `{type:'blackout'}` · `{type:'freeze'}` · `{type:'playlist',action:'toggle\|next\|prev'}` · `{type:'output',id,enabled}` · `{type:'record'}` |
+
+```bash
+# take whatever is on the preview bus to air
+curl -X POST http://192.168.1.20:7801/command -H 'content-type: application/json' -d '{"type":"take"}'
+
+# poll tally every second (add ?pin=1234 when the remote is protected)
+curl http://192.168.1.20:7801/api/tally
+```
+
+When an access code is set, send it as `?pin=` or an `x-lumenwall-pin` header. The API is plain HTTP on
+your local network — do not expose the port to the internet.
 
 ### Keyboard shortcuts
 
@@ -303,6 +333,7 @@ output windows load instantly.
 - [x] Phone web remote
 - [x] Preview/program buses with TAKE
 - [x] Chroma/luma key, colour correction, crop, live data text, program recording
+- [x] Multiview and a tally/automation HTTP API
 - [ ] Audio mixer for embedded media sound
 - [ ] Stream output (RTMP/SRT) from the program bus
 - [ ] Multi-machine sync (one control surface, many players)
@@ -344,6 +375,7 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
 | **Chuyển nguồn xem trước / lên sóng** | Hai bus PVW và PGM: bấm kịch bản để xem trước (có ảnh thu nhỏ), rồi **TAKE** để đưa lên sóng với chuyển cảnh tuỳ chọn. |
+| **Đa cửa sổ (multiview)** | Tường ảnh thu nhỏ của mọi kịch bản kèm nhãn PGM/PVW trực tiếp — bấm để xem trước, bấm đúp để lên sóng. |
 | **Tách nền chroma / luma** | Key màu bằng GPU (WebGL) cho lớp hình, video và camera: màu key, dung sai, độ mềm và khử viền xanh — đưa người dẫn lên phông nền mà không cần phần mềm khác. |
 | **Chỉnh màu & cắt khung** | Độ sáng, tương phản, độ bão hoà, làm mờ riêng từng lớp; cắt từng cạnh độc lập. |
 | **Chữ lấy dữ liệu trực tiếp** | Gắn lớp chữ với URL JSON hoặc văn bản, chọn trường (`a.b[0].c`) và chu kỳ làm mới — dùng cho tỉ số, giá, số thứ tự, cảm biến. |
@@ -427,6 +459,30 @@ Cài đặt → **Điều khiển qua web** → bật, chọn cổng (mặc đ�
   băng và bật/tắt từng đầu ra — cập nhật tức thời qua Server-Sent Events.
 * Thêm địa chỉ vào màn hình chính của điện thoại để dùng như ứng dụng toàn màn hình.
 * Nếu không mở được, hãy cho phép ứng dụng đi qua tường lửa (Windows sẽ hỏi lần đầu).
+
+### API điều khiển & tally
+
+Cùng máy chủ HTTP đó là một API điều khiển nhỏ, dùng cho bàn phím Stream Deck, bộ điều khiển dạng
+Bitfocus, bàn ánh sáng hoặc script riêng:
+
+| Yêu cầu | Tác dụng |
+|---|---|
+| `GET /api/state` | Toàn bộ trạng thái công khai (kịch bản, đầu ra, playlist, tắt màn hình, đóng băng, xem trước) |
+| `GET /api/tally` | Tally gọn: `{program, preview, blackout, freeze, scenes, outputs}` |
+| `GET /api/ping` | `{ok:true, name:'LumenWall', pinRequired}` |
+| `GET /events` | Luồng Server-Sent Events mỗi khi có thay đổi |
+| `POST /command` | `{type:'recall',sceneId}` · `{type:'preview',sceneId}` · `{type:'take'}` · `{type:'blackout'}` · `{type:'freeze'}` · `{type:'playlist',action:'toggle\|next\|prev'}` · `{type:'output',id,enabled}` · `{type:'record'}` |
+
+```bash
+# đưa phần đang xem trước lên sóng
+curl -X POST http://192.168.1.20:7801/command -H 'content-type: application/json' -d '{"type":"take"}'
+
+# đọc tally mỗi giây (thêm ?pin=1234 nếu có mã truy cập)
+curl http://192.168.1.20:7801/api/tally
+```
+
+Khi đặt mã truy cập, gửi kèm `?pin=` hoặc header `x-lumenwall-pin`. API là HTTP thường trong mạng LAN —
+đừng mở cổng ra internet.
 
 ### Phím tắt
 

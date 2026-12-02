@@ -203,6 +203,17 @@ async function testControl() {
   check('TAKE sends preview to program', doc.getElementById('programName').textContent !== beforeTake,
     `${beforeTake} -> ${doc.getElementById('programName').textContent}`);
 
+  // multiview
+  const mvTab = doc.querySelector('#panelTabs [data-tab="multiview"]');
+  mvTab.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(150);
+  const mvCells = doc.querySelectorAll('#mvGrid .mv-cell');
+  check('multiview shows one thumbnail per scene', mvCells.length === doc.querySelectorAll('#sceneList .scene-item').length,
+    `${mvCells.length} cells`);
+  check('multiview marks the live scene', !!doc.querySelector('#mvGrid .mv-cell.is-live'));
+  doc.querySelector('#panelTabs [data-tab="scenes"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(60);
+
   // language switch
   doc.getElementById('langSwitch').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   await sleep(120);
@@ -399,6 +410,13 @@ async function testWebRemote() {
   let parsed = null;
   try { parsed = JSON.parse(api.body); } catch (e) { parsed = null; }
   check('remote state api', api.status === 200 && parsed && parsed.scenes.length === 2);
+
+  const tallyRes = await get('/api/tally');
+  let tally = null;
+  try { tally = JSON.parse(tallyRes.body); } catch (e) { tally = null; }
+  check('tally api exposes program and preview',
+    tallyRes.status === 200 && tally && 'program' in tally && 'preview' in tally,
+    tallyRes.body.slice(0, 90));
 
   const cmd = await get('/command', { method: 'POST', body: JSON.stringify({ type: 'recall', sceneId: 's2' }) });
   await sleep(60);

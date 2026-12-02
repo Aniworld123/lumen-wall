@@ -161,6 +161,7 @@ class WebRemote {
     const item = (playlist.items || [])[playlist.index || 0];
     return {
       activeSceneId: s.activeSceneId,
+      previewSceneId: s.previewSceneId || null,
       blackout: !!s.blackout,
       freeze: !!s.freeze,
       lang: s.lang,
@@ -220,6 +221,22 @@ class WebRemote {
       res.write(`data: ${JSON.stringify(this._publicState())}\n\n`);
       this.clients.add(res);
       req.on('close', () => this.clients.delete(res));
+      return;
+    }
+
+    // tally + status for hardware controllers (Stream Deck, Bitfocus-style tools, scripts)
+    if (pathname === '/api/tally') {
+      const st = this._publicState();
+      res.writeHead(200, { 'content-type': 'application/json' });
+      res.end(JSON.stringify({
+        program: st.activeSceneId || null,
+        preview: st.previewSceneId || null,
+        blackout: !!st.blackout,
+        freeze: !!st.freeze,
+        recording: false,
+        scenes: st.scenes,
+        outputs: st.outputs
+      }));
       return;
     }
 

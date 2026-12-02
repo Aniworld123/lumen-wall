@@ -159,6 +159,9 @@
             <button class="tab" data-tab="playlist">
               <svg class="ico"><use href="#i-list" /></svg><span data-i18n="playlist">Playlist</span>
             </button>
+            <button class="tab" data-tab="multiview">
+              <svg class="ico"><use href="#i-grid" /></svg><span data-i18n="multiview">Multiview</span>
+            </button>
           </div>
           <div class="spacer"></div>
           <button class="btn mini" id="btnAddScene" data-i18n-title="newScene"><svg class="ico"><use href="#i-plus" /></svg></button>
@@ -166,6 +169,10 @@
 
         <div class="tab-panel" id="tabScenes">
           <div class="scene-list" id="sceneList"></div>
+        </div>
+
+        <div class="tab-panel hidden" id="tabMultiview">
+          <div class="mv-grid" id="mvGrid"></div>
         </div>
 
         <div class="tab-panel hidden" id="tabPlaylist">

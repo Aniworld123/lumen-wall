@@ -39,6 +39,7 @@
   let statusTimer = null;
   let cameraDevices = [];
   let pvwComp = null;
+  let mvComps = new Map();
   let dataTimer = null;
   let recordState = { active: false, startedAt: 0 };
   const lastFetch = new Map();
@@ -393,6 +394,7 @@
     renderHeader();
     renderStatus();
     renderPvw();
+    renderMultiview();
     syncPreview(false);
     setGuidesVisible(true);
   }
@@ -706,6 +708,57 @@
     renderPvw();
   }
 
+  /* ------------------------------------------------------------ multiview */
+  function renderMultiview() {
+    const grid = $('#mvGrid');
+    if (!grid) return;
+    const signature = state.scenes.map((sc) => sc.id + ':' + sc.name).join('|');
+    if (grid.dataset.signature !== signature) {
+      grid.dataset.signature = signature;
+      grid.innerHTML = state.scenes.map((sc) => `
+        <div class="mv-cell" data-scene="${sc.id}">
+          <canvas></canvas>
+          <span class="mv-badge pgm">PGM</span>
+          <span class="mv-badge pvw">PVW</span>
+          <span class="mv-name">${escapeHtml(sc.name)}</span>
+        </div>`).join('');
+      mvComps.forEach((c) => c.stop());
+      mvComps = new Map();
+      grid.querySelectorAll('.mv-cell').forEach((cell) => {
+        const id = cell.dataset.scene;
+        cell.addEventListener('click', () => setPreview(id));
+        cell.addEventListener('dblclick', () => {
+          setPreview(id);
+          take();
+        });
+      });
+    }
+
+    grid.querySelectorAll('.mv-cell').forEach((cell) => {
+      cell.classList.toggle('is-live', cell.dataset.scene === state.activeSceneId);
+      cell.classList.toggle('is-preview', cell.dataset.scene === state.previewSceneId);
+    });
+
+    // one small compositor per thumbnail, running only while the tab is open
+    if (!window.LW || !LW.Compositor) return;
+    grid.querySelectorAll('.mv-cell').forEach((cell) => {
+      const id = cell.dataset.scene;
+      const canvas = cell.querySelector('canvas');
+      const scene = state.scenes.find((x) => x.id === id) || null;
+      if (!canvas || !scene) return;
+      let comp = mvComps.get(id);
+      if (!comp) {
+        comp = new LW.Compositor(canvas);
+        comp.resize(224, 126);
+        mvComps.set(id, comp);
+      }
+      if (comp.scene !== scene) comp.setScene(scene);
+      comp.setOptions({ blackout: false, freeze: false, brightness: 1 });
+      if (activeTab === 'multiview') comp.start();
+      else comp.stop();
+    });
+  }
+
   /* ------------------------------------------------------------ recording */
   function bindRecord() {
     const btn = $('#btnRecord');
@@ -1015,8 +1068,10 @@
       tabs.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
       $('#tabScenes').classList.toggle('hidden', activeTab !== 'scenes');
       $('#tabPlaylist').classList.toggle('hidden', activeTab !== 'playlist');
+      $('#tabMultiview').classList.toggle('hidden', activeTab !== 'multiview');
       const add = $('#btnAddScene');
       if (add) add.style.display = activeTab === 'scenes' ? '' : 'none';
+      renderMultiview();
     });
   }
 
@@ -1024,6 +1079,12 @@
   function handleRemoteCommand(cmd) {
     if (!cmd || !cmd.type) return;
     if (cmd.type === 'recall') recallScene(cmd.sceneId);
+    else if (cmd.type === 'preview') setPreview(cmd.sceneId);
+    else if (cmd.type === 'take') take();
+    else if (cmd.type === 'record') {
+      const btn = $('#btnRecord');
+      if (btn) btn.click();
+    }
     else if (cmd.type === 'blackout') { state.blackout = !state.blackout; persist(); renderHeader(); syncPreview(false); }
     else if (cmd.type === 'freeze') { state.freeze = !state.freeze; persist(); renderHeader(); syncPreview(false); }
     else if (cmd.type === 'playlist') {
