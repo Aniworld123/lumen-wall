@@ -28,7 +28,19 @@
       effectInDur: 0.7,
       effectLoop: 'none',
       effectAmount: 0.6,
-      effectSpeed: 1
+      effectSpeed: 1,
+      cropL: 0,
+      cropR: 0,
+      cropT: 0,
+      cropB: 0,
+      filterBrightness: 1,
+      filterContrast: 1,
+      filterSaturation: 1,
+      filterBlur: 0,
+      keyMode: 'none',
+      keyColor: '#00ff00',
+      keyTolerance: 0.32,
+      keySoftness: 0.14
     }, patch || {});
   }
 
@@ -221,6 +233,7 @@
       scenes,
       activeSceneId: scenes[0].id,
       screens: [],
+      previewSceneId: scenes[0].id,
       playlist: {
         items: scenes.map((sc, i) => ({
           id: uid('cue'),
@@ -234,6 +247,7 @@
         loop: true
       },
       webremote: { enabled: false, port: 7801, pin: '' },
+      license: { active: false, activatedAt: null },
       settings: {
         outputFps: 60,
         showGuides: true,
@@ -301,6 +315,9 @@
       F.color('background', 'backgroundColor'),
       F.select('align', 'align', alignOpts),
       F.select('valign', 'valign', valignOpts),
+      F.text('dataUrl', 'dataSource'),
+      F.text('dataPath', 'dataPath'),
+      F.num('dataRefresh', 'refreshSeconds', 1, 3600, 1),
       F.select('scroll', 'scroll', scrollOpts),
       F.num('speed', 'speed', 10, 800, 5),
       ...textFields
@@ -424,10 +441,34 @@
     F.range('effectSpeed', 'speed', 0.1, 5, 0.1, 'x')
   ];
 
+  /* crop, colour correction and keying - available on every layer */
+  const adjustFields = [
+    F.range('cropL', 'cropLeft', 0, 0.45, 0.005, '%'),
+    F.range('cropR', 'cropRight', 0, 0.45, 0.005, '%'),
+    F.range('cropT', 'cropTop', 0, 0.45, 0.005, '%'),
+    F.range('cropB', 'cropBottom', 0, 0.45, 0.005, '%'),
+    F.range('filterBrightness', 'brightness', 0, 2, 0.01, 'x'),
+    F.range('filterContrast', 'contrast', 0, 2, 0.01, 'x'),
+    F.range('filterSaturation', 'saturation', 0, 2, 0.01, 'x'),
+    F.range('filterBlur', 'blur', 0, 20, 0.5, 'px'),
+    {
+      key: 'keyMode', type: 'select', label: 'keyMode',
+      options: [
+        { value: 'none', label: 'keyNone' },
+        { value: 'chroma', label: 'keyChroma' },
+        { value: 'luma', label: 'keyLuma' }
+      ]
+    },
+    F.color('keyColor', 'keyColor'),
+    F.range('keyTolerance', 'tolerance', 0, 1, 0.01, '%'),
+    F.range('keySoftness', 'softness', 0.01, 0.5, 0.01, '%')
+  ];
+
   const TRANSITIONS = ['cut', 'fade', 'dip', 'wipe', 'slide'];
 
   LW.scenes = { createScene, createLayer, builders, LAYER_TYPES, defaultState, uid, TRANSITIONS };
   LW.effectFields = effectFields;
+  LW.adjustFields = adjustFields;
   LW.schemas = schemas;
   LW.geometryFields = geometry;
 })();

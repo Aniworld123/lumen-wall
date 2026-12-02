@@ -1,8 +1,8 @@
 {
   "name": "lumen-wall",
   "productName": "LumenWall",
-  "version": "1.1.0",
-  "description": "Open-source LED screen & video wall controller studio: layered scenes with effects, playlist with auto cue advance, multi-display outputs, live camera/NDI sources, phone web remote and DDP/Art-Net pixel streaming. Windows, macOS, Linux.",
+  "version": "1.2.0",
+  "description": "Open-source LED screen & video wall controller studio: preview/program switching, layered scenes with effects, chroma key, colour correction, playlist automation, camera/NDI sources, live data text, program recording, phone web remote and DDP/Art-Net pixel streaming.",
   "main": "src/main/main.js",
   "author": {
     "name": "Aniworld123",

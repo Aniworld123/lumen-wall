@@ -67,6 +67,158 @@
     if (fit === 'contain' || fit === 'cover') ctx.restore();
   }
 
+  /* ------------------------------------------------------------------ *
+   * GPU colour / luma keyer
+   * A tiny WebGL program that turns one flat colour into transparency, so
+   * green-screen cameras and video files can be composited on the wall.
+   * ------------------------------------------------------------------ */
+  const keyers = {
+    gl: null,
+    program: null,
+    texture: null,
+    buffers: null,
+    uniforms: null,
+    failed: false
+  };
+
+  function initKeyer(width, height) {
+    if (keyers.failed) return null;
+    if (!keyers.gl) {
+      const canvas = document.createElement('canvas');
+      const gl = canvas.getContext('webgl', { premultipliedAlpha: true, alpha: true, antialias: false });
+      if (!gl) {
+        keyers.failed = true;
+        return null;
+      }
+      const vs = `
+        attribute vec2 aPos;
+        varying vec2 vUv;
+        void main() {
+          vUv = vec2((aPos.x + 1.0) * 0.5, 1.0 - (aPos.y + 1.0) * 0.5);
+          gl_Position = vec4(aPos, 0.0, 1.0);
+        }`;
+      const fs = `
+        precision mediump float;
+        varying vec2 vUv;
+        uniform sampler2D uTex;
+        uniform vec3 uKey;
+        uniform float uTol;
+        uniform float uSoft;
+        uniform float uLuma;
+        void main() {
+          vec4 c = texture2D(uTex, vUv);
+          float alpha;
+          if (uLuma > 0.5) {
+            float l = dot(c.rgb, vec3(0.299, 0.587, 0.114));
+            alpha = smoothstep(uTol, uTol + uSoft, l);
+          } else {
+            float d = distance(c.rgb, uKey);
+            alpha = smoothstep(uTol, uTol + uSoft, d);
+            // pull a bit of the key colour out of the edges (spill suppression)
+            float spill = (1.0 - alpha) * 0.0;
+            c.rgb = mix(c.rgb, vec3(dot(c.rgb, vec3(0.299, 0.587, 0.114))), spill);
+          }
+          gl_FragColor = vec4(c.rgb * alpha * c.a, alpha * c.a);
+        }`;
+      const compile = (type, src) => {
+        const sh = gl.createShader(type);
+        gl.shaderSource(sh, src);
+        gl.compileShader(sh);
+        if (!gl.getShaderParameter(sh, gl.COMPILE_STATUS)) {
+          keyers.failed = true;
+          return null;
+        }
+        return sh;
+      };
+      const v = compile(gl.VERTEX_SHADER, vs);
+      const f = compile(gl.FRAGMENT_SHADER, fs);
+      if (!v || !f) {
+        keyers.failed = true;
+        return null;
+      }
+      const program = gl.createProgram();
+      gl.attachShader(program, v);
+      gl.attachShader(program, f);
+      gl.linkProgram(program);
+      if (!gl.getProgramParameter(program, gl.LINK_STATUS)) {
+        keyers.failed = true;
+        return null;
+      }
+      gl.useProgram(program);
+
+      const buffer = gl.createBuffer();
+      gl.bindBuffer(gl.ARRAY_BUFFER, buffer);
+      gl.bufferData(gl.ARRAY_BUFFER, new Float32Array([-1, -1, 1, -1, -1, 1, 1, 1]), gl.STATIC_DRAW);
+      const aPos = gl.getAttribLocation(program, 'aPos');
+      gl.enableVertexAttribArray(aPos);
+      gl.vertexAttribPointer(aPos, 2, gl.FLOAT, false, 0, 0);
+
+      const texture = gl.createTexture();
+      gl.bindTexture(gl.TEXTURE_2D, texture);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_S, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_WRAP_T, gl.CLAMP_TO_EDGE);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MIN_FILTER, gl.LINEAR);
+      gl.texParameteri(gl.TEXTURE_2D, gl.TEXTURE_MAG_FILTER, gl.LINEAR);
+
+      keyers.gl = gl;
+      keyers.canvas = canvas;
+      keyers.program = program;
+      keyers.texture = texture;
+      keyers.uniforms = {
+        key: gl.getUniformLocation(program, 'uKey'),
+        tol: gl.getUniformLocation(program, 'uTol'),
+        soft: gl.getUniformLocation(program, 'uSoft'),
+        luma: gl.getUniformLocation(program, 'uLuma'),
+        tex: gl.getUniformLocation(program, 'uTex')
+      };
+    }
+    if (keyers.canvas.width !== width || keyers.canvas.height !== height) {
+      keyers.canvas.width = width;
+      keyers.canvas.height = height;
+    }
+    return keyers;
+  }
+
+  function keyedDraw(ctx, source, box, fit, layer) {
+    const w = Math.max(2, Math.round(box.w));
+    const h = Math.max(2, Math.round(box.h));
+    const scratchKey = 'scratch_' + w + 'x' + h;
+    let scratch = imageCache.get(scratchKey);
+    if (!scratch) {
+      const c = document.createElement('canvas');
+      c.width = w;
+      c.height = h;
+      scratch = { canvas: c, ctx: c.getContext('2d') };
+      imageCache.set(scratchKey, scratch);
+    }
+    const sctx = scratch.ctx;
+    // keep the letterbox transparent so it does not get keyed as black
+    sctx.clearRect(0, 0, w, h);
+    drawFitted(sctx, source, { x: 0, y: 0, w, h }, fit);
+
+    const k = initKeyer(w, h);
+    if (!k) {
+      ctx.drawImage(scratch.canvas, box.x, box.y, box.w, box.h);
+      return;
+    }
+    const gl = k.gl;
+    const rgb = hexToRgb(layer.keyColor || '#00ff00');
+    gl.viewport(0, 0, w, h);
+    gl.clearColor(0, 0, 0, 0);
+    gl.clear(gl.COLOR_BUFFER_BIT);
+    gl.useProgram(k.program);
+    gl.bindTexture(gl.TEXTURE_2D, k.texture);
+    gl.pixelStorei(gl.UNPACK_FLIP_Y_WEBGL, true);
+    gl.texImage2D(gl.TEXTURE_2D, 0, gl.RGBA, gl.RGBA, gl.UNSIGNED_BYTE, scratch.canvas);
+    gl.uniform3f(k.uniforms.key, rgb.r / 255, rgb.g / 255, rgb.b / 255);
+    gl.uniform1f(k.uniforms.tol, layer.keyTolerance == null ? 0.32 : Number(layer.keyTolerance));
+    gl.uniform1f(k.uniforms.soft, layer.keySoftness == null ? 0.14 : Math.max(0.001, Number(layer.keySoftness)));
+    gl.uniform1f(k.uniforms.luma, layer.keyMode === 'luma' ? 1 : 0);
+    gl.uniform1i(k.uniforms.tex, 0);
+    gl.drawArrays(gl.TRIANGLE_STRIP, 0, 4);
+    ctx.drawImage(k.canvas, box.x, box.y, box.w, box.h);
+  }
+
   function drawPlaceholder(ctx, box, label) {
     ctx.save();
     ctx.fillStyle = '#120b05';
@@ -120,7 +272,14 @@
       ctx.font = `${weight} ${size}px ${family}`;
       ctx.textBaseline = 'middle';
       ctx.textAlign = 'left';
-      const lines = String(l.text == null ? '' : l.text).split('\n');
+      let textValue = l.text == null ? '' : String(l.text);
+      if (l.dataUrl && l.dataValue != null && l.dataValue !== '') {
+        const value = String(l.dataValue);
+        textValue = textValue.indexOf('{value}') >= 0
+          ? textValue.split('{value}').join(value)
+          : value;
+      }
+      const lines = textValue.split('\n');
       const lineHeight = size * (l.lineHeight || 1.15);
 
       if (l.background && l.background !== 'transparent') {
@@ -261,7 +420,8 @@
         return;
       }
       if (!img.complete || !img.naturalWidth) return;
-      drawFitted(ctx, img, box, l.fit || 'contain');
+      if (l.keyMode && l.keyMode !== 'none') keyedDraw(ctx, img, box, l.fit || 'contain', l);
+      else drawFitted(ctx, img, box, l.fit || 'contain');
     },
 
     video(ctx, l, box) {
@@ -280,7 +440,8 @@
       }
       if (v.paused) v.play().catch(() => {});
       if (v.readyState < 2) return;
-      drawFitted(ctx, v, box, l.fit || 'cover');
+      if (l.keyMode && l.keyMode !== 'none') keyedDraw(ctx, v, box, l.fit || 'cover', l);
+      else drawFitted(ctx, v, box, l.fit || 'cover');
     },
 
     /*
@@ -299,7 +460,8 @@
           ctx.translate(box.x * 2 + box.w, 0);
           ctx.scale(-1, 1);
         }
-        drawFitted(ctx, source, box, fit);
+        if (l.keyMode && l.keyMode !== 'none') keyedDraw(ctx, source, box, fit, l);
+        else drawFitted(ctx, source, box, fit);
         ctx.restore();
       };
 
@@ -644,6 +806,36 @@
           ctx.beginPath();
           ctx.rect(box.x, box.y, box.w * fx.wipe, box.h);
           ctx.clip();
+        }
+
+        // crop: clip the layer to its inner rectangle
+        const cropL = layer.cropL || 0;
+        const cropR = layer.cropR || 0;
+        const cropT = layer.cropT || 0;
+        const cropB = layer.cropB || 0;
+        if (cropL || cropR || cropT || cropB) {
+          ctx.beginPath();
+          ctx.rect(
+            box.x + box.w * cropL,
+            box.y + box.h * cropT,
+            Math.max(1, box.w * (1 - cropL - cropR)),
+            Math.max(1, box.h * (1 - cropT - cropB))
+          );
+          ctx.clip();
+        }
+
+        // colour correction (canvas filter, part of the saved state)
+        const bright = layer.filterBrightness == null ? 1 : Number(layer.filterBrightness);
+        const contrast = layer.filterContrast == null ? 1 : Number(layer.filterContrast);
+        const sat = layer.filterSaturation == null ? 1 : Number(layer.filterSaturation);
+        const blur = layer.filterBlur == null ? 0 : Number(layer.filterBlur);
+        if (bright !== 1 || contrast !== 1 || sat !== 1 || blur > 0) {
+          const parts = [];
+          if (bright !== 1) parts.push(`brightness(${bright})`);
+          if (contrast !== 1) parts.push(`contrast(${contrast})`);
+          if (sat !== 1) parts.push(`saturate(${sat})`);
+          if (blur > 0) parts.push(`blur(${blur}px)`);
+          ctx.filter = parts.join(' ');
         }
 
         const cx = box.x + box.w / 2;

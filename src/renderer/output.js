@@ -175,8 +175,55 @@
     if (e.key.toLowerCase() === 'i') showIdentify();
   });
 
+  /* ------------------------------------------------------------ recording */
+  let recorder = null;
+  let chunks = [];
+
+  function startRecording() {
+    if (recorder || !canvas.captureStream || typeof MediaRecorder === 'undefined') return;
+    try {
+      const fps = Math.min(60, Math.max(15, (screen && screen.contentFps) || 30));
+      const stream = canvas.captureStream(fps);
+      const mime = ['video/webm;codecs=vp9', 'video/webm;codecs=vp8', 'video/webm']
+        .find((m) => MediaRecorder.isTypeSupported(m)) || 'video/webm';
+      chunks = [];
+      recorder = new MediaRecorder(stream, { mimeType: mime, videoBitsPerSecond: 12000000 });
+      recorder.ondataavailable = (e) => {
+        if (e.data && e.data.size) chunks.push(e.data);
+      };
+      recorder.onstop = async () => {
+        const blob = new Blob(chunks, { type: mime });
+        chunks = [];
+        recorder = null;
+        if (window.lw && window.lw.saveRecording) {
+          try {
+            const buffer = await blob.arrayBuffer();
+            await window.lw.saveRecording(new Uint8Array(buffer), mime);
+          } catch (err) {
+            /* ignore */
+          }
+        }
+      };
+      recorder.start(1000);
+    } catch (err) {
+      recorder = null;
+    }
+  }
+
+  function stopRecording() {
+    if (recorder && recorder.state !== 'inactive') {
+      try {
+        recorder.stop();
+      } catch (err) {
+        recorder = null;
+      }
+    }
+  }
+
   if (window.lw) {
     window.lw.onState((next) => applyState(next));
+    if (window.lw.onRecordStart) window.lw.onRecordStart(() => startRecording());
+    if (window.lw.onRecordStop) window.lw.onRecordStop(() => stopRecording());
     window.lw.onRole(() => {});
     window.lw.onDisplays(() => {
       if (state) applyState(state);

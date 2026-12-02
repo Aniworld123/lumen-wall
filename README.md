@@ -6,13 +6,14 @@
 
 **LED Screen Controller Studio · Trung tâm điều khiển màn hình LED**
 
-Layered scenes with effects, playlist automation, live camera/NDI sources and a phone remote —
-for LED walls, projector walls and any second display. **Windows**, **macOS** and **Linux**.
+Preview/program switching, layered scenes with effects, chroma key, playlist automation,
+live camera/NDI sources, program recording and a phone remote — for LED walls, projector walls and
+any second display. **Windows**, **macOS** and **Linux**.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-31%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-40%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -41,6 +42,11 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 |---|---|
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
+| **Preview / program switching** | Separate PVW and PGM buses: click a scene to preview it (thumbnail + full inspection), then **TAKE** it to air with the transition of your choice. Program is always safe. |
+| **Chroma / luma key** | GPU (WebGL) colour keyer on image, video and camera layers, with key colour, tolerance, softness and spill suppression — drop a presenter over a background without external tools. |
+| **Colour correction & crop** | Per-layer brightness, contrast, saturation and blur, plus independent crop on every side. |
+| **Live data text** | Point any text layer at a JSON or plain-text URL; pick the field (`a.b[0].c`) and a refresh rate. Great for scores, prices, queue numbers and sensor readouts. |
+| **Program recording** | Record the program output to a `.webm` file straight from the render canvas, with a recording timer in the toolbar. |
 | **Layer effects** | Entrance animations (fade, slide, zoom, wipe, rise) plus continuous animation (pulse, blink, float, sway, Ken Burns, typewriter). |
 | **Scene transitions** | Cross fade, dip to black, wipe or slide between scenes — also driven automatically by the playlist. |
 | **Playlist / timeline** | Cue list with per-cue duration, transition and loop. Auto-advance, next/prev, progress bar, total time. |
@@ -180,9 +186,56 @@ Settings → **Web remote** → enable, pick a port (default `7801`) and an opti
 | `N` | Next cue |
 | `G` | Toggle preview guides |
 | `1` … `9` | Recall scene 1–9 |
+| `Enter` | TAKE preview to program |
 | `Esc` | Deselect layer / leave output fullscreen |
 | `I` | (on an output window) show the output name |
 | double-click | (on an output window) go fullscreen |
+
+### Preview, program and TAKE
+
+The scene list has two buses. **Click** a scene to load it into the preview bus (orange outline,
+thumbnail in the bar under the canvas); **right-side ▶ button** puts a scene straight to program
+without a transition. Press **TAKE** (or `Enter`) to send the preview to air using the transition
+selected next to the button. This is the classic switcher workflow: build and check the next look
+while the audience still sees the current one.
+
+### Keying, colour and crop
+
+Select any image, video or camera layer → **Picture** in the inspector:
+
+* **Keying** — `Chroma key` removes a green/blue background, `Luma key` removes dark (or bright)
+  areas. Tune **Tolerance** for how much of the hue is removed and **Softness** for the edge feather.
+  The keyer runs on the GPU (WebGL shader) and falls back to an un-keyed draw on machines without
+  WebGL.
+* **Colour** — brightness, contrast, saturation and blur, applied to that layer only.
+* **Crop** — trim any side independently, e.g. to hide burned-in logos or to make a source fit a
+  different aspect ratio.
+
+### Live data in text layers
+
+Add a text layer and fill **Live data URL** with any endpoint returning JSON or plain text, plus the
+**JSON field path** (e.g. `data.home.score` or `items[0].price`) and a **Refresh** interval. The
+layer text becomes the fetched value; use `{value}` inside the layer text to place it inside a
+sentence ("Home **{value}**"). If a request fails the layer shows a short error instead of stale data.
+
+### Recording the program
+
+Press **Record** in the toolbar (an output must be enabled). LumenWall captures the program canvas at
+the output's content frame rate and writes a WebM file when you stop; a save dialog lets you pick the
+destination (defaults to your Videos folder). Recording is local — no streaming service involved.
+
+### Activation
+
+On first launch LumenWall asks for an access password. Get it by writing to
+**[ductin117@gmail.com](mailto:ductin117@gmail.com)**. After a correct entry the app remembers you on
+that machine (the check key is stored in the browser storage, and only a salted SHA-256 digest of the
+password ships with the source). **Settings → Activation** shows the status and lets you deactivate
+the machine again.
+
+<div align="center">
+<img src="docs/screenshot-activation.png" width="49%" alt="Activation screen" />
+<img src="docs/screenshot-keying.png" width="49%" alt="Keying and colour controls" />
+</div>
 
 ### Network pixel output (experimental)
 
@@ -248,6 +301,10 @@ output windows load instantly.
 - [x] Playlist with automatic cue advance
 - [x] Camera / capture card / NDI sources
 - [x] Phone web remote
+- [x] Preview/program buses with TAKE
+- [x] Chroma/luma key, colour correction, crop, live data text, program recording
+- [ ] Audio mixer for embedded media sound
+- [ ] Stream output (RTMP/SRT) from the program bus
 - [ ] Multi-machine sync (one control surface, many players)
 - [ ] Art-Net input to drive layers from a lighting console
 - [ ] Saved output presets per venue
@@ -286,6 +343,11 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 |---|---|
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
+| **Chuyển nguồn xem trước / lên sóng** | Hai bus PVW và PGM: bấm kịch bản để xem trước (có ảnh thu nhỏ), rồi **TAKE** để đưa lên sóng với chuyển cảnh tuỳ chọn. |
+| **Tách nền chroma / luma** | Key màu bằng GPU (WebGL) cho lớp hình, video và camera: màu key, dung sai, độ mềm và khử viền xanh — đưa người dẫn lên phông nền mà không cần phần mềm khác. |
+| **Chỉnh màu & cắt khung** | Độ sáng, tương phản, độ bão hoà, làm mờ riêng từng lớp; cắt từng cạnh độc lập. |
+| **Chữ lấy dữ liệu trực tiếp** | Gắn lớp chữ với URL JSON hoặc văn bản, chọn trường (`a.b[0].c`) và chu kỳ làm mới — dùng cho tỉ số, giá, số thứ tự, cảm biến. |
+| **Ghi hình chương trình** | Ghi đầu ra chương trình ra tệp `.webm` trực tiếp từ canvas render, có đồng hồ đếm khi ghi. |
 | **Hiệu ứng lớp** | Hiệu ứng xuất hiện (mờ dần, trượt, phóng to, lau, nổi lên) và chuyển động lặp (nhấp nháy, chớp tắt, bồng bềnh, lắc lư, Ken Burns, đánh máy). |
 | **Chuyển cảnh** | Chuyển mờ, mờ về đen, lau, trượt giữa các kịch bản — playlist cũng tự chạy các chuyển cảnh này. |
 | **Danh sách phát (playlist)** | Danh sách cue với thời lượng, chuyển cảnh và lặp. Tự chuyển cue, cue trước/sau, thanh tiến trình, tổng thời lượng. |
@@ -376,9 +438,43 @@ Cài đặt → **Điều khiển qua web** → bật, chọn cổng (mặc đ�
 | `N` | Cue tiếp theo |
 | `G` | Bật / tắt lưới căn chỉnh |
 | `1` … `9` | Gọi kịch bản 1–9 |
+| `Enter` | TAKE phần xem trước lên sóng |
 | `Esc` | Bỏ chọn lớp / thoát toàn màn hình |
 | `I` | (trên cửa sổ đầu ra) hiện tên đầu ra |
 | nhấp đúp | (trên cửa sổ đầu ra) vào toàn màn hình |
+
+### Xem trước, lên sóng và phím TAKE
+
+Danh sách kịch bản có hai bus. **Bấm** một kịch bản để đưa vào bus xem trước (viền cam, ảnh thu nhỏ
+dưới khung hình); nút **▶** đưa thẳng lên sóng không chuyển cảnh. Bấm **TAKE** (hoặc `Enter`) để đưa
+phần xem trước lên sóng với chuyển cảnh đã chọn.
+
+### Tách nền, chỉnh màu và cắt khung
+
+Chọn lớp hình, video hoặc camera → mục **Hình ảnh** trong bảng thuộc tính:
+
+* **Tách nền** — `Chroma key` xoá phông xanh lá/dương, `Luma key` xoá vùng tối (hoặc sáng). Chỉnh
+  **Dung sai** và **Độ mềm** để khớp viền. Bộ key chạy trên GPU, máy không có WebGL sẽ tự vẽ bình thường.
+* **Màu** — độ sáng, tương phản, độ bão hoà, làm mờ cho riêng lớp đó.
+* **Cắt khung** — cắt từng cạnh để bỏ logo có sẵn hoặc đổi tỉ lệ nguồn.
+
+### Chữ lấy dữ liệu trực tiếp
+
+Thêm lớp chữ, điền **URL dữ liệu trực tiếp** (JSON hoặc văn bản), **đường dẫn trường JSON**
+(ví dụ `data.home.score`) và **chu kỳ làm mới**. Nội dung lớp sẽ là giá trị lấy về; dùng `{value}`
+trong nội dung để chèn vào câu ("Đội nhà **{value}**").
+
+### Ghi hình chương trình
+
+Bấm **Ghi hình** trên thanh công cụ (cần bật ít nhất một đầu ra). LumenWall ghi canvas chương trình
+theo khung hình/giây của đầu ra và lưu tệp WebM khi bạn dừng; hộp thoại lưu cho phép chọn nơi lưu.
+
+### Kích hoạt
+
+Lần đầu mở, LumenWall yêu cầu mật khẩu sử dụng. Liên hệ
+**[ductin117@gmail.com](mailto:ductin117@gmail.com)** để lấy mật khẩu. Sau khi nhập đúng, máy đó được
+ghi nhớ; trong mã nguồn chỉ có bản băm SHA-256 có muối của mật khẩu. **Cài đặt → Kích hoạt** hiển thị
+trạng thái và cho phép huỷ kích hoạt.
 
 ### Xuất qua mạng (thử nghiệm)
 

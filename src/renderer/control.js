@@ -38,6 +38,10 @@
   let saveTimer = null;
   let statusTimer = null;
   let cameraDevices = [];
+  let pvwComp = null;
+  let dataTimer = null;
+  let recordState = { active: false, startedAt: 0 };
+  const lastFetch = new Map();
   let activeTab = 'scenes';
   let plTimer = null;
   let plRaf = null;
@@ -64,8 +68,22 @@
     i18n.setLang(state.lang || 'en');
     document.body.dataset.theme = state.theme || 'light';
 
+    // the control surface stays locked until the access password has been entered
+    if (!LW.license.isActivated(state)) {
+      showLock();
+      return;
+    }
+    await startSurface();
+  }
+
+  async function startSurface() {
     previewComp = new LW.Compositor($('#preview'));
     previewComp.start();
+    if ($('#pvwCanvas')) {
+      pvwComp = new LW.Compositor($('#pvwCanvas'));
+      pvwComp.resize(208, 116);
+      pvwComp.start();
+    }
 
     await refreshDisplays();
     ensureFirstOutput();
@@ -76,6 +94,9 @@
     bindTabs();
     bindLayers();
     bindInspector();
+    bindPvw();
+    bindRecord();
+    startDataSources();
     bindKeyboard();
 
     selectedLayerId = (currentScene().layers[0] || {}).id || null;
@@ -115,11 +136,90 @@
     setStatus(t('saved'), 'ok');
   }
 
+  /* ---------------------------------------------------------------- license */
+  const LOCK_TEXT = {
+    vi: {
+      sub: 'Nhập mật khẩu để sử dụng phần mềm',
+      btn: 'Kích hoạt',
+      wrong: 'Mật khẩu không đúng. Vui lòng thử lại.',
+      contact: 'Liên hệ để lấy mật khẩu:',
+      checking: 'Đang kiểm tra…',
+      ok: 'Kích hoạt thành công'
+    },
+    en: {
+      sub: 'Enter your access password to use the software',
+      btn: 'Activate',
+      wrong: 'Wrong password. Please try again.',
+      contact: 'Contact us to get the password:',
+      checking: 'Checking…',
+      ok: 'Activated successfully'
+    }
+  };
+  let lockLang = 'vi';
+
+  function applyLockLang() {
+    const dict = LOCK_TEXT[lockLang] || LOCK_TEXT.vi;
+    const sub = $('#lockSub');
+    const btn = $('#lockBtn');
+    const contact = $('#lockContactLabel');
+    if (sub) sub.textContent = dict.sub;
+    if (btn) btn.textContent = dict.btn;
+    if (contact) contact.textContent = dict.contact;
+    document.querySelectorAll('[data-lock-lang]').forEach((b) => {
+      b.classList.toggle('on', b.dataset.lockLang === lockLang);
+    });
+  }
+
+  function showLock() {
+    const lock = $('#lockScreen');
+    if (!lock) return;
+    lock.hidden = false;
+    applyLockLang();
+    document.querySelectorAll('[data-lock-lang]').forEach((b) => {
+      b.onclick = () => {
+        lockLang = b.dataset.lockLang;
+        applyLockLang();
+      };
+    });
+
+    const form = $('#lockForm');
+    const input = $('#lockInput');
+    const err = $('#lockError');
+    const btn = $('#lockBtn');
+    form.onsubmit = async (e) => {
+      e.preventDefault();
+      const dict = LOCK_TEXT[lockLang] || LOCK_TEXT.vi;
+      err.hidden = true;
+      btn.disabled = true;
+      btn.textContent = dict.checking;
+      const ok = await LW.license.check(input.value);
+      btn.disabled = false;
+      if (!ok) {
+        btn.textContent = dict.btn;
+        err.textContent = dict.wrong;
+        err.hidden = false;
+        input.select();
+        return;
+      }
+      LW.license.activate(state);
+      state.lang = lockLang;
+      i18n.setLang(state.lang);
+      persist(); // writes the activation flag so the next launch stays unlocked
+      lock.hidden = true;
+      setTimeout(() => startSurface(), 30);
+    };
+    setTimeout(() => input && input.focus(), 120);
+  }
+
   function normalize(loaded) {
     let st = loaded;
+    const license = (loaded && loaded.license) || null;
     if (!st || !Array.isArray(st.scenes) || st.scenes.length === 0) {
       st = LW.scenes.defaultState();
     }
+    // never lose an activation when the rest of the state has to be rebuilt
+    if (license) st.license = license;
+    st.license = Object.assign({ active: false, activatedAt: null }, st.license || {});
     st.lang = st.lang === 'vi' ? 'vi' : 'en';
     st.theme = st.theme === 'dark' ? 'dark' : 'light';
     st.scenes = st.scenes.map((sc, i) => {
@@ -130,6 +230,7 @@
       return sc;
     });
     if (!st.scenes.find((s) => s.id === st.activeSceneId)) st.activeSceneId = st.scenes[0].id;
+    if (!st.scenes.find((s) => s.id === st.previewSceneId)) st.previewSceneId = st.activeSceneId;
     st.playlist = st.playlist && Array.isArray(st.playlist.items) ? st.playlist : { items: [], playing: false, index: 0, loop: true };
     st.playlist.items = st.playlist.items.filter((it) => st.scenes.some((sc) => sc.id === it.sceneId));
     st.playlist.items = st.playlist.items.map((it) => Object.assign({
@@ -291,6 +392,7 @@
     renderInspector();
     renderHeader();
     renderStatus();
+    renderPvw();
     syncPreview(false);
     setGuidesVisible(true);
   }
@@ -495,14 +597,15 @@
     const list = $('#sceneList');
     if (!list) return;
     list.innerHTML = state.scenes.map((sc, i) => `
-      <div class="scene-item ${sc.id === state.activeSceneId ? 'active' : ''}" data-scene="${sc.id}">
+      <div class="scene-item ${sc.id === state.activeSceneId ? 'active is-live' : ''} ${sc.id === state.previewSceneId ? 'is-preview' : ''}" data-scene="${sc.id}">
         <span class="sc-index">${i + 1}</span>
         <div class="sc-meta">
           <div class="sc-name">${escapeHtml(sc.name)}</div>
           <div class="sc-sub">${sc.layers.length} ${t('layers').toLowerCase()}</div>
         </div>
         <div class="sc-actions">
-          <button data-sc-act="program" title="${t('assignProgram')}"><svg class="ico"><use href="#i-target"/></svg></button>
+          <button data-sc-act="program" title="${t('assignProgram')}"><svg class="ico"><use href="#i-play"/></svg></button>
+          <button data-sc-act="preview" title="${t('previewBus')}"><svg class="ico"><use href="#i-target"/></svg></button>
           <button data-sc-act="dup" title="${t('duplicateScene')}"><svg class="ico"><use href="#i-copy"/></svg></button>
           <button data-sc-act="rename" title="${t('renameScene')}"><svg class="ico"><use href="#i-text"/></svg></button>
           <button data-sc-act="del" title="${t('deleteScene')}"><svg class="ico"><use href="#i-trash"/></svg></button>
@@ -535,7 +638,9 @@
       const act = actEl ? actEl.dataset.scAct : null;
       const sc = state.scenes.find((s) => s.id === id);
       if (!sc) return;
-      if (!act || act === 'program') { recallScene(id); return; }
+      if (!act) { setPreview(id); return; }
+      if (act === 'program') { recallScene(id); return; }
+      if (act === 'preview') { setPreview(id); return; }
       if (act === 'dup') {
         const copy = JSON.parse(JSON.stringify(sc));
         copy.id = uid('scene');
@@ -556,6 +661,153 @@
         persist(); renderAll();
       }
     });
+  }
+
+  /* ---------------------------------------------------------- preview bus */
+  function setPreview(id) {
+    if (!state.scenes.find((sc) => sc.id === id)) return;
+    state.previewSceneId = id;
+    persist();
+    renderScenes();
+    renderPvw();
+  }
+
+  function renderPvw() {
+    const sc = state.scenes.find((x) => x.id === state.previewSceneId) || null;
+    const nameEl = $('#pvwName');
+    if (nameEl) nameEl.textContent = sc ? sc.name : '—';
+    if (!pvwComp) return;
+    if (pvwComp.scene !== sc) pvwComp.setScene(sc);
+    pvwComp.setOptions({ blackout: false, freeze: !!state.freeze, brightness: 1 });
+  }
+
+  function take() {
+    const id = state.previewSceneId;
+    if (!id) return;
+    const type = ($('#takeTransition') || {}).value || state.settings.transition.type;
+    recallScene(id, { type, duration: state.settings.transition.duration });
+    toast(`${t('programBus')}: ${(state.scenes.find((x) => x.id === id) || {}).name || ''}`);
+  }
+
+  function bindPvw() {
+    const btn = $('#btnTake');
+    if (!btn) return;
+    const sel = $('#takeTransition');
+    if (sel) {
+      sel.innerHTML = LW.scenes.TRANSITIONS
+        .map((k) => `<option value="${k}" ${state.settings.transition.type === k ? 'selected' : ''}>${t(cueTransitionLabel(k))}</option>`)
+        .join('');
+      sel.onchange = () => {
+        state.settings.transition.type = sel.value;
+        persist();
+      };
+    }
+    btn.addEventListener('click', take);
+    renderPvw();
+  }
+
+  /* ------------------------------------------------------------ recording */
+  function bindRecord() {
+    const btn = $('#btnRecord');
+    if (!btn) return;
+    btn.addEventListener('click', async () => {
+      if (!bridge) {
+        toast('Recording needs the desktop app');
+        return;
+      }
+      if (recordState.active) {
+        bridge.stopRecording();
+        return;
+      }
+      const screen = state.screens.find((s) => s.enabled) || null;
+      if (!screen) {
+        toast(t('recordNoOutput'));
+        return;
+      }
+      await bridge.startRecording(screen.id);
+    });
+
+    if (bridge && bridge.onRecording) {
+      bridge.onRecording((info) => {
+        if (info && info.active) {
+          recordState = { active: true, startedAt: Date.now() };
+          btn.classList.add('on');
+          $('#recLabel').textContent = t('recording');
+        } else {
+          recordState = { active: false, startedAt: 0 };
+          btn.classList.remove('on');
+          $('#recLabel').textContent = t('record');
+          if (info && info.saved) toast(`${t('recordSaved')}: ${info.saved}`);
+        }
+      });
+    }
+
+    setInterval(() => {
+      if (!recordState.active) return;
+      const secs = Math.floor((Date.now() - recordState.startedAt) / 1000);
+      const lbl = $('#recLabel');
+      if (lbl) lbl.textContent = `${t('recording')} ${fmtTime(secs)}`;
+    }, 1000);
+  }
+
+  /* ---------------------------------------------------------- live data */
+  function readPath(obj, path) {
+    if (!path) return obj;
+    return String(path).split('.').reduce((acc, part) => {
+      if (acc == null) return acc;
+      const match = part.match(/^([^\[]*)((\[\d+\])*)$/);
+      if (!match) return acc[part];
+      let value = acc[match[1] === '' ? 0 : match[1]];
+      const indexes = match[2].match(/\d+/g) || [];
+      indexes.forEach((i) => {
+        if (value == null) return;
+        value = value[Number(i)];
+      });
+      return value;
+    }, obj);
+  }
+
+  function startDataSources() {
+    if (dataTimer) return;
+    dataTimer = setInterval(pollDataSources, 800);
+  }
+
+  async function pollDataSources() {
+    const now = Date.now();
+    for (const scene of state.scenes) {
+      for (const layer of scene.layers) {
+        if (!layer.dataUrl) continue;
+        const every = Math.max(1, Number(layer.dataRefresh) || 5) * 1000;
+        const last = lastFetch.get(layer.id) || 0;
+        if (now - last < every) continue;
+        lastFetch.set(layer.id, now);
+        try {
+          const res = await fetch(layer.dataUrl, { cache: 'no-store' });
+          const text = await res.text();
+          let value = text;
+          const type = (res.headers.get('content-type') || '').toLowerCase();
+          if (type.indexOf('json') >= 0 || /^[\[{]/.test(text.trim())) {
+            try {
+              const json = JSON.parse(text);
+              const picked = readPath(json, layer.dataPath);
+              value = picked == null ? '' : (typeof picked === 'object' ? JSON.stringify(picked) : String(picked));
+            } catch (err) {
+              value = text;
+            }
+          }
+          if (layer.dataValue !== value) {
+            layer.dataValue = value;
+            persist();
+            syncPreview(false);
+          }
+        } catch (err) {
+          if (layer.dataValue !== t('dataBad')) {
+            layer.dataValue = t('dataBad');
+            persist();
+          }
+        }
+      }
+    }
   }
 
   /* --------------------------------------------------------------- playlist */
@@ -885,6 +1137,7 @@
       LW.geometryFields || [],
       LW.schemas[layer.type] || [],
       LW.effectFields || [],
+      LW.adjustFields || [],
       [
         { key: 'rotation', type: 'number', label: 'rotation', min: -180, max: 180, step: 1 },
         {
@@ -925,7 +1178,8 @@
     const groups = [
       { title: t(TYPE_LABEL[layer.type] || 'inspector'), keys: (LW.schemas[layer.type] || []).map((f) => f.key) },
       { title: t('position'), keys: ['x', 'y', 'w', 'h', 'rotation', 'blend', 'opacity'] },
-      { title: t('effects'), keys: (LW.effectFields || []).map((f) => f.key) }
+      { title: t('effects'), keys: (LW.effectFields || []).map((f) => f.key) },
+      { title: t('adjust'), keys: (LW.adjustFields || []).map((f) => f.key) }
     ];
 
     const fieldHtml = (f) => renderField(f, layer);
@@ -1022,6 +1276,7 @@
     if (f.unit === '×') return `${Number(v).toFixed(2)}×`;
     if (f.unit === 'x') return `${Number(v).toFixed(1)}×`;
     if (f.unit === 's') return `${Number(v).toFixed(2)}s`;
+    if (f.unit === 'px') return `${Number(v).toFixed(1)}px`;
     return String(v);
   }
 
@@ -1188,6 +1443,7 @@
       if (['input', 'textarea', 'select'].includes(tag)) return;
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
+      if (e.key === 'Enter') { take(); return; }
       if (k === 'b') { state.blackout = !state.blackout; persist(); renderHeader(); syncPreview(false); }
       else if (k === 'f') { state.freeze = !state.freeze; persist(); renderHeader(); syncPreview(false); }
       else if (k === 'p') { togglePlay(); }
@@ -1305,6 +1561,14 @@
           <p class="hint">B — ${t('scBlackout')}<br>F — ${t('scFreeze')}<br>P — ${t('play')} / ${t('pause')}<br>N — ${t('next')}<br>G — ${t('scTest')}<br>1…9 — ${t('scScenes')}<br>Esc — ${t('cancel')}</p>
         </div>
         <div class="insp-section">
+          <h3>${t('activation')}</h3>
+          <p class="hint" id="licStatus">${LW.license.isActivated(state) ? t('activated') : t('notActivated')}</p>
+          <div style="display:flex;gap:8px">
+            <button class="btn" data-deactivate style="flex:1">${t('deactivate')}</button>
+          </div>
+          <p class="hint">${t('contactForPass')} <a href="mailto:${LW.license.CONTACT}" style="color:var(--orange-600);font-weight:700">${LW.license.CONTACT}</a></p>
+        </div>
+        <div class="insp-section">
           <h3>${t('about')}</h3>
           <p class="hint">${t('aboutText')}<br><br>${t('version')} ${info.version} · Electron ${info.electron || '—'} · ${info.platform}</p>
         </div>
@@ -1338,6 +1602,15 @@
       setTimeout(() => refreshRemoteInfo(wrap), 600);
     };
     refreshRemoteInfo(wrap);
+
+    const deact = wrap.querySelector('[data-deactivate]');
+    if (deact) deact.onclick = async () => {
+      const sure = await confirmDialog(t('confirmDeactivate'));
+      if (!sure) return;
+      LW.license.deactivate(state);
+      persist();
+      setTimeout(() => location.reload(), 400);
+    };
 
     wrap.querySelectorAll('[data-set-lang]').forEach((b) => {
       b.onclick = () => {

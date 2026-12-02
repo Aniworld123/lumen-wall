@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob: file:; media-src 'self' data: blob: file: http: https:; img-src 'self' data: blob: file: http: https:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob: file:; connect-src 'self' data: file: http: https:; media-src 'self' data: blob: file: http: https:; img-src 'self' data: blob: file: http: https:" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>LumenWall — LED Screen Controller Studio</title>
   <link rel="stylesheet" href="css/control.css" />
@@ -45,6 +45,48 @@
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
   </svg>
 
+
+  <!-- activation gate -->
+  <div class="lock" id="lockScreen" hidden>
+    <div class="lock-card">
+      <div class="lock-logo">
+        <svg viewBox="0 0 40 40" aria-hidden="true">
+          <rect x="2" y="2" width="36" height="36" rx="11" fill="url(#lk)" />
+          <circle cx="14" cy="14" r="3.1" fill="#fff" />
+          <circle cx="26" cy="14" r="3.1" fill="#fff" opacity=".85" />
+          <circle cx="14" cy="26" r="3.1" fill="#fff" opacity=".85" />
+          <circle cx="26" cy="26" r="3.1" fill="#fff" opacity=".65" />
+          <defs>
+            <linearGradient id="lk" x1="0" y1="0" x2="1" y2="1">
+              <stop offset="0" stop-color="#ff8a1e" />
+              <stop offset="1" stop-color="#ff5a00" />
+            </linearGradient>
+          </defs>
+        </svg>
+      </div>
+      <h2 class="lock-title">LumenWall</h2>
+      <p class="lock-sub" id="lockSub">Nhập mật khẩu để sử dụng phần mềm</p>
+
+      <div class="lock-lang">
+        <button data-lock-lang="vi" class="on">Tiếng Việt</button>
+        <button data-lock-lang="en">English</button>
+      </div>
+
+      <form id="lockForm" autocomplete="off">
+        <input id="lockInput" type="password" spellcheck="false" placeholder="••••••••" />
+        <button type="submit" class="btn primary lock-btn" id="lockBtn">Kích hoạt</button>
+      </form>
+
+      <p class="lock-error" id="lockError" hidden></p>
+
+      <div class="lock-contact">
+        <span id="lockContactLabel">Liên hệ để lấy mật khẩu:</span>
+        <a id="lockMail" href="mailto:ductin117@gmail.com">ductin117@gmail.com</a>
+      </div>
+      <p class="lock-foot">LumenWall · LED Screen Controller Studio</p>
+    </div>
+  </div>
+
   <header class="topbar">
     <div class="brand">
       <div class="logo">
@@ -86,6 +128,9 @@
       <button class="btn danger-soft" id="btnBlackout" data-i18n-title="blackout">
         <svg class="ico"><use href="#i-blackout" /></svg>
         <span data-i18n="blackout">Blackout</span>
+      </button>
+      <button class="btn ghost rec-btn" id="btnRecord" data-i18n-title="record">
+        <span class="rec-dot"></span><span id="recLabel" data-i18n="record">Record</span>
       </button>
       <button class="btn ghost icon-only" id="btnPrefs" data-i18n-title="settings">
         <svg class="ico"><use href="#i-gear" /></svg>
@@ -161,6 +206,21 @@
         </div>
       </div>
 
+      <div class="pvw-bar">
+        <div class="pvw-thumb">
+          <canvas id="pvwCanvas"></canvas>
+        </div>
+        <div class="pvw-info">
+          <span class="pvw-label" data-i18n="previewBus">Preview</span>
+          <b id="pvwName">—</b>
+          <span class="pvw-hint" id="pvwHint" data-i18n="takeHint">Select a scene to preview, then TAKE.</span>
+        </div>
+        <select id="takeTransition" class="take-transition"></select>
+        <button class="btn primary take-btn" id="btnTake">
+          <svg class="ico"><use href="#i-next" /></svg><span data-i18n="take">TAKE</span>
+        </button>
+      </div>
+
       <div class="layers-panel">
         <div class="block-head">
           <h2><svg class="ico"><use href="#i-layers" /></svg><span data-i18n="layers">Layers</span></h2>
@@ -190,6 +250,7 @@
     <span class="status-item" id="versionTag"></span>
   </footer>
 
+  <script src="js/license.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/compositor.js"></script>
   <script src="js/scenes.js"></script>

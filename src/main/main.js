@@ -8,6 +8,7 @@ const path = require('path');
 const {
   app,
   BrowserWindow,
+  dialog,
   ipcMain,
   screen,
   shell,
@@ -211,6 +212,10 @@ ipcMain.handle('app:info', () => ({
 
 ipcMain.handle('remote:info', () => remote.info());
 
+// used by the activation screen when WebCrypto is unavailable
+ipcMain.handle('license:sha256', (_e, text) =>
+  require('crypto').createHash('sha256').update(String(text || ''), 'utf8').digest('hex'));
+
 function applyRemoteConfig(state) {
   const cfg = (state && state.webremote) || {};
   try {
@@ -247,6 +252,67 @@ ipcMain.on('output:fullscreen', (_e, { screenId, value }) => {
   const win = outputWindows.get(screenId);
   if (win && !win.isDestroyed()) win.setFullScreen(!!value);
 });
+/* ---------------------------------------------------------------- recording */
+const recording = { active: false, screenId: null, startedAt: 0 };
+
+function broadcastRecording(payload) {
+  if (controlWindow && !controlWindow.isDestroyed()) {
+    controlWindow.webContents.send('record:state', payload);
+  }
+}
+
+ipcMain.on('record:start', (_e, screenId) => {
+  if (recording.active) return;
+  let target = screenId ? outputWindows.get(screenId) : null;
+  if (!target || target.isDestroyed()) {
+    target = Array.from(outputWindows.values()).find((w) => w && !w.isDestroyed()) || null;
+  }
+  if (!target) {
+    broadcastRecording({ active: false, error: 'no-output' });
+    return;
+  }
+  recording.active = true;
+  recording.screenId = screenId;
+  recording.startedAt = Date.now();
+  target.webContents.send('record:start');
+  broadcastRecording({ active: true, startedAt: recording.startedAt });
+});
+
+ipcMain.on('record:stop', () => {
+  if (!recording.active) return;
+  const win = outputWindows.get(recording.screenId);
+  if (win && !win.isDestroyed()) win.webContents.send('record:stop');
+  else recording.active = false;
+});
+
+ipcMain.handle('recording:save', async (_e, payload) => {
+  recording.active = false;
+  const bytes = payload && payload.bytes;
+  if (!bytes) {
+    broadcastRecording({ active: false });
+    return { ok: false };
+  }
+  const stamp = new Date().toISOString().replace(/[:.]/g, '-').slice(0, 19);
+  const result = await dialog.showSaveDialog(controlWindow || undefined, {
+    title: 'Save recording',
+    defaultPath: path.join(app.getPath('videos'), `lumenwall-${stamp}.webm`),
+    filters: [{ name: 'WebM video', extensions: ['webm'] }]
+  });
+  if (result.canceled || !result.filePath) {
+    broadcastRecording({ active: false });
+    return { ok: false };
+  }
+  try {
+    require('fs').writeFileSync(result.filePath, Buffer.from(bytes));
+    broadcastRecording({ active: false, saved: result.filePath });
+    return { ok: true, path: result.filePath };
+  } catch (err) {
+    console.error('[record] write failed', err.message);
+    broadcastRecording({ active: false });
+    return { ok: false, error: err.message };
+  }
+});
+
 ipcMain.on('net:frame', (_e, payload) => {
   if (!payload) return;
   net.sendFrame(payload);
