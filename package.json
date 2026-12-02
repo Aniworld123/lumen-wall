@@ -53,7 +53,7 @@
     },
     "files": [
       "src/**/*",
-      "build/icon.png",
+      "assets/icon.png",
       "package.json",
       "!**/*.map"
     ],
@@ -62,7 +62,7 @@
         "nsis",
         "portable"
       ],
-      "icon": "build/icon.png"
+      "icon": "assets/icon.png"
     },
     "nsis": {
       "oneClick": false,
@@ -75,14 +75,14 @@
         "zip"
       ],
       "category": "public.app-category.video",
-      "icon": "build/icon.png"
+      "icon": "assets/icon.png"
     },
     "linux": {
       "target": [
         "AppImage"
       ],
       "category": "AudioVideo",
-      "icon": "build/icon.png"
+      "icon": "assets/icon.png"
     }
   },
   "engines": {

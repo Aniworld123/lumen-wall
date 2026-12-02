@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="build/icon.png" width="120" alt="LumenWall icon" />
+<img src="assets/icon.png" width="120" alt="LumenWall icon" />
 
 # LumenWall
 

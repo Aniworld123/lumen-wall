@@ -50,7 +50,7 @@ function createControlWindow() {
     minHeight: 680,
     backgroundColor: '#fff7f0',
     title: 'LumenWall',
-    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    icon: path.join(__dirname, '..', '..', 'assets', 'icon.png'),
     autoHideMenuBar: true,
     webPreferences: {
       preload: path.join(__dirname, 'preload.js'),
