@@ -95,6 +95,9 @@
     bindPvw();
     bindDual();
     bindMedia();
+    bindSimpleWorkspace();
+    applyUiMode();
+    bindGlobalDrop();
     bindRecord();
     startDataSources();
     bindKeyboard();
@@ -154,6 +157,7 @@
     if (!st.scenes.find((s) => s.id === st.activeSceneId)) st.activeSceneId = st.scenes[0].id;
     if (!st.scenes.find((s) => s.id === st.previewSceneId)) st.previewSceneId = st.activeSceneId;
     st.layout = st.layout === 'dual' ? 'dual' : 'single';
+    st.uiMode = st.uiMode === 'pro' ? 'pro' : 'simple';
     st.dual = Object.assign({ a: 'preview', b: 'program' }, st.dual || {});
     st.media = Array.isArray(st.media) ? st.media : [];
     st.playlist = st.playlist && Array.isArray(st.playlist.items) ? st.playlist : { items: [], playing: false, index: 0, loop: true };
@@ -320,6 +324,8 @@
     renderPvw();
     renderMultiview();
     renderMedia();
+    renderMediaStrip();
+    renderSceneStrip();
     renderDual();
     syncPreview(false);
     setGuidesVisible(true);
@@ -634,6 +640,210 @@
     renderPvw();
   }
 
+  /* ------------------------------------------------------- simple workspace */
+  const stripComps = new Map();
+
+  function applyUiMode() {
+    const simple = state.uiMode !== 'pro';
+    document.body.dataset.ui = simple ? 'simple' : 'pro';
+    const label = $('#modeLabel');
+    if (label) label.textContent = simple ? t('uiSimple') : t('uiPro');
+    const btn = $('#btnMode');
+    if (btn) btn.classList.toggle('on', simple);
+    if (!simple) setEditing(false);
+    else if (mvComps && mvComps.size) mvComps.forEach((c) => c.stop());
+    renderSceneStrip();
+    renderMediaStrip();
+  }
+
+  function setEditing(on) {
+    document.body.classList.toggle('editing', !!on);
+    const back = $('#editBackdrop');
+    if (back) back.hidden = !on;
+  }
+
+  function renderSceneStrip() {
+    const strip = $('#sceneStrip');
+    if (!strip) return;
+    if (document.body.dataset.ui !== 'simple') {
+      stripComps.forEach((c) => c.stop());
+      return;
+    }
+    const sig = state.scenes.map((sc) => sc.id + ':' + sc.name).join('|');
+    if (strip.dataset.signature !== sig) {
+      strip.dataset.signature = sig;
+      strip.innerHTML = state.scenes
+        .map((sc) => `
+        <div class="sc-chip" data-strip-scene="${sc.id}" title="${escapeHtml(sc.name)}">
+          <canvas></canvas>
+          <div class="sc-chip-name">${escapeHtml(sc.name)}</div>
+        </div>`)
+        .join('');
+      stripComps.forEach((c) => c.stop());
+      stripComps.clear();
+    }
+
+    strip.querySelectorAll('.sc-chip').forEach((chip) => {
+      chip.classList.toggle('live', chip.dataset.stripScene === state.activeSceneId);
+    });
+
+    if (!window.LW || !LW.Compositor) return;
+    state.scenes.slice(0, 8).forEach((scene) => {
+      const chip = strip.querySelector(`[data-strip-scene="${scene.id}"]`);
+      if (!chip) return;
+      const canvas = chip.querySelector('canvas');
+      let comp = stripComps.get(scene.id);
+      if (!comp) {
+        comp = new LW.Compositor(canvas);
+        comp.resize(176, 99);
+        stripComps.set(scene.id, comp);
+      }
+      if (comp.scene !== scene) comp.setScene(scene);
+      comp.setOptions({ blackout: false, freeze: false, brightness: 1 });
+      comp.start();
+    });
+    stripComps.forEach((comp, id) => {
+      if (id === state.activeSceneId) return;
+      if (state.scenes.slice(0, 8).some((sc) => sc.id === id)) return;
+      comp.stop();
+    });
+  }
+
+  function renderMediaStrip() {
+    const strip = $('#mediaStrip');
+    if (!strip) return;
+    if (document.body.dataset.ui !== 'simple') return;
+    const items = state.media.slice(0, 14);
+    strip.innerHTML =
+      `<div class="media-tile-add" id="stripAddMedia">
+         <svg class="ico"><use href="#i-plus"/></svg><span>${t('addTile')}</span>
+       </div>` +
+      (items.length
+        ? items.map((item) => mediaCardHtml(item, { noDelete: true, noRename: true })).join('')
+        : `<div class="media-strip-empty">${t('stripEmpty')}</div>`);
+  }
+
+  function bindSimpleWorkspace() {
+    const modeBtn = $('#btnMode');
+    if (modeBtn) {
+      modeBtn.addEventListener('click', () => {
+        state.uiMode = state.uiMode === 'pro' ? 'simple' : 'pro';
+        persist();
+        applyUiMode();
+        setStatus(state.uiMode === 'pro' ? t('uiPro') : t('uiSimple'), 'ok');
+      });
+    }
+    const editBtn = $('#btnEdit');
+    if (editBtn) editBtn.addEventListener('click', () => setEditing(!document.body.classList.contains('editing')));
+    const back = $('#editBackdrop');
+    if (back) back.addEventListener('click', () => setEditing(false));
+
+    const quick = $('#quickActions');
+    if (quick) {
+      quick.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-quick]');
+        if (!btn) return;
+        const type = btn.dataset.quick;
+        if (type === 'image' || type === 'video') {
+          pickMediaFiles();
+          return;
+        }
+        addLayerOfType(type);
+        if (document.body.dataset.ui === 'simple') setEditing(true);
+      });
+    }
+
+    const addScene = $('#stripAddScene');
+    if (addScene) {
+      addScene.addEventListener('click', () => {
+        const sc = LW.scenes.createScene(`${t('newScene')} ${state.scenes.length + 1}`);
+        state.scenes.push(sc);
+        recallScene(sc.id);
+      });
+    }
+
+    // clicking a scene chip puts it straight on air
+    const strip = $('#sceneStrip');
+    if (strip) {
+      strip.addEventListener('click', (e) => {
+        const chip = e.target.closest('[data-strip-scene]');
+        if (!chip) return;
+        recallScene(chip.dataset.stripScene);
+      });
+    }
+
+    // media strip: click adds, drag places
+    const mStrip = $('#mediaStrip');
+    if (mStrip) {
+      mStrip.addEventListener('click', (e) => {
+        if (e.target.closest('#stripAddMedia')) {
+          pickMediaFiles();
+          return;
+        }
+        const play = e.target.closest('[data-media-play]');
+        if (play) {
+          playMediaNow(state.media.find((m) => m.id === play.dataset.mediaPlay));
+          return;
+        }
+        const card = e.target.closest('[data-media]');
+        if (!card) return;
+        addMediaLayer(state.media.find((m) => m.id === card.dataset.media));
+      });
+      mStrip.addEventListener('dragstart', (e) => {
+        const card = e.target.closest('[data-media]');
+        if (!card) return;
+        e.dataTransfer.setData('text/x-lumenwall-media', card.dataset.media);
+        e.dataTransfer.setData('text/plain', `lwmedia:${card.dataset.media}`);
+        e.dataTransfer.effectAllowed = 'copy';
+        card.classList.add('dragging');
+      });
+      mStrip.addEventListener('dragend', (e) => {
+        const card = e.target.closest('[data-media]');
+        if (card) card.classList.remove('dragging');
+      });
+    }
+  }
+
+  /* ------------------------------------------------------- global drop zone */
+  function bindGlobalDrop() {
+    const overlay = $('#dropOverlay');
+    const isFileDrag = (e) => e.dataTransfer && Array.from(e.dataTransfer.types || []).indexOf('Files') >= 0;
+    const reset = () => {
+      if (overlay) overlay.hidden = true;
+      document.body.classList.remove('dragging-files');
+    };
+
+    window.addEventListener('dragover', (e) => {
+      if (!isFileDrag(e) && !hasMediaDrag(e.dataTransfer)) return;
+      e.preventDefault(); // stop Chromium from navigating to the dropped file
+      if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+      document.body.classList.add('dragging-files');
+      if (overlay) overlay.hidden = false;
+    });
+
+    window.addEventListener('dragleave', (e) => {
+      if (e.relatedTarget) return;
+      reset();
+    });
+
+    window.addEventListener('dragend', reset);
+
+    // bubble phase: component handlers (stage, layer row, playlist) run first and stop propagation
+    window.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      reset();
+      const item = mediaFromDataTransfer(e.dataTransfer);
+      if (item) {
+        addMediaLayer(item);
+        return;
+      }
+      const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+      if (!files.length) return;
+      const last = await ingestFiles(files);
+      if (last) addMediaLayer(last);
+    });
+  }
+
   /* ---------------------------------------------------------- dual screens */
   function sceneByRef(ref) {
     if (ref === 'preview') {
@@ -808,28 +1018,30 @@
       return;
     }
 
-    grid.innerHTML = list
-      .map((item) => {
-        const thumb = item.thumb
-          ? `<img src="${escapeHtml(item.thumb)}" alt="" />`
-          : item.type === 'video'
-            ? `<video src="${escapeHtml(item.url)}" muted preload="metadata"></video>`
-            : `<img src="${escapeHtml(item.url)}" alt="" />`;
-        const meta = [item.type === 'video' ? 'VIDEO' : 'IMAGE', fmtSize(item.size)].filter(Boolean).join(' · ');
-        return `
+    grid.innerHTML = list.map((item) => mediaCardHtml(item)).join('');
+    renderMediaStrip();
+  }
+
+  function mediaCardHtml(item, opts) {
+    const o = opts || {};
+    const thumb = item.thumb
+      ? `<img src="${escapeHtml(item.thumb)}" alt="" />`
+      : item.type === 'video'
+        ? `<video src="${escapeHtml(item.url)}" muted preload="metadata"></video>`
+        : `<img src="${escapeHtml(item.url)}" alt="" />`;
+    const meta = [item.type === 'video' ? 'VIDEO' : 'IMAGE', fmtSize(item.size)].filter(Boolean).join(' · ');
+    return `
       <div class="media-card ${mediaSel.has(item.id) ? 'is-selected' : ''}" data-media="${item.id}" draggable="true" title="${escapeHtml(item.name)}">
         <div class="media-thumb">${thumb}</div>
         <span class="media-kind">${meta}</span>
         <button class="media-play" data-media-play="${item.id}" title="${t('playNow')}">
           <svg class="ico"><use href="#i-play"/></svg>
         </button>
-        <button class="media-del" data-media-del="${item.id}" title="${t('removeMedia')}">×</button>
+        ${o.noDelete ? '' : `<button class="media-del" data-media-del="${item.id}" title="${t('removeMedia')}">×</button>`}
         <div class="media-meta">
-          <div class="media-name" data-media-rename="${item.id}" title="${t('rename')}">${escapeHtml(item.name)}</div>
+          <div class="media-name" ${o.noRename ? '' : `data-media-rename="${item.id}" title="${t('rename')}"`}>${escapeHtml(item.name)}</div>
         </div>
       </div>`;
-      })
-      .join('');
   }
 
   function addMediaItem(item) {
@@ -1729,16 +1941,24 @@
       </div>`).join('');
   }
 
+  function addLayerOfType(type) {
+    const layer = LW.scenes.createLayer(type);
+    layer.name = t(TYPE_LABEL[layer.type] || 'layers');
+    currentScene().layers.push(layer);
+    selectedLayerId = layer.id;
+    persist();
+    renderLayers();
+    renderInspector();
+    syncPreview(false);
+    renderSceneStrip();
+    setStatus(t('layerAdded'), 'ok');
+  }
+
   function bindLayers() {
     $('#addLayerBar').addEventListener('click', (e) => {
       const btn = e.target.closest('[data-add]');
       if (!btn) return;
-      const layer = LW.scenes.createLayer(btn.dataset.add);
-      layer.name = t(TYPE_LABEL[layer.type]);
-      currentScene().layers.push(layer);
-      selectedLayerId = layer.id;
-      persist(); renderLayers(); renderInspector(); syncPreview(false);
-      setStatus(t('layerAdded'), 'ok');
+      addLayerOfType(btn.dataset.add);
     });
 
     $('#layerList').addEventListener('click', (e) => {

@@ -201,6 +201,21 @@ async function testControl() {
   check('TAKE sends preview to program', doc.getElementById('programName').textContent !== beforeTake,
     `${beforeTake} -> ${doc.getElementById('programName').textContent}`);
 
+  // simple workspace
+  check('simple workspace is the default interface', doc.body.dataset.ui === 'simple', doc.body.dataset.ui);
+  check('simple dock exposes quick actions and strips',
+    !!doc.getElementById('simpleDock') &&
+    doc.querySelectorAll('#quickActions .quick-btn').length === 5 &&
+    !!doc.getElementById('mediaStrip') && !!doc.getElementById('sceneStrip'));
+  check('drop overlay exists and starts hidden',
+    !!doc.getElementById('dropOverlay') && doc.getElementById('dropOverlay').hidden === true);
+  doc.getElementById('btnMode').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(120);
+  check('mode switch goes to the pro workspace', doc.body.dataset.ui === 'pro', doc.body.dataset.ui);
+  doc.getElementById('btnMode').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(120);
+  check('mode switch returns to the simple workspace', doc.body.dataset.ui === 'simple');
+
   // two-screen layout
   doc.getElementById('btnLayout').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   await sleep(150);

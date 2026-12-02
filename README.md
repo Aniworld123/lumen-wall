@@ -13,11 +13,12 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-44%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-49%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
-<img src="docs/screenshot-light.png" alt="LumenWall control surface" width="100%" />
+<img src="docs/screenshot-simple.png" alt="LumenWall simple workspace" width="100%" />
+<sub><b>Simple workspace (default)</b> — one big LED screen, your photos and videos in a strip underneath, drag one onto the screen to show it.</sub>
 
 </div>
 
@@ -42,6 +43,8 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 |---|---|
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
+| **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
+| **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
 | **Two-screen layout** | Switch the stage to a **PREVIEW \| PROGRAM** pair (or any two LED outputs) with one click — each pane has its own source selector and a swap button, exactly like a hardware switcher. |
 | **Media library** | A proper asset manager: search, sort, rename, multi-select delete, size badges and video posters. Click a card to place it, drag it onto the stage, onto a layer row or onto the playlist tab, or press ▶ to play it instantly. |
 | **Preview / program switching** | Separate PVW and PGM buses: click a scene to preview it (thumbnail + full inspection), then **TAKE** it to air with the transition of your choice. Program is always safe. |
@@ -224,6 +227,28 @@ your local network — do not expose the port to the internet.
 | `I` | (on an output window) show the output name |
 | double-click | (on an output window) go fullscreen |
 
+### Simple workspace (default)
+
+LumenWall opens in a stripped-down workspace built around one question: *what should the LED screen
+show now?*
+
+* **One big screen** in the middle — that is exactly what the LED wall is playing.
+* **Photo / video · Text · Clock · Countdown · Colour** — the five big buttons add something to the
+  screen immediately.
+* **Scenes** strip: click a card and it goes on air instantly.
+* **Media** strip: your photos and videos. **Drag one onto the screen** (or click it) to show it, or
+  drag a file straight from Finder/Explorer onto the window — while you drag, the app shows a big
+  "drop here" target, and the file is added to the library as well.
+* **Edit** (bottom right) slides in the full inspector for the selected layer; close it with a click
+  outside.
+* Press **Simple / Pro** in the top bar to switch to the full studio (outputs, layers, playlist,
+  multiview, media manager). The choice is remembered.
+
+<div align="center">
+<img src="docs/screenshot-simple.png" width="49%" alt="Simple workspace" />
+<img src="docs/screenshot-simple-edit.png" width="49%" alt="Simple workspace with the inspector open" />
+</div>
+
 ### Two-screen layout
 
 Press the layout button in the stage toolbar (shortcut `D`) to turn the stage into two panes:
@@ -373,6 +398,7 @@ output windows load instantly.
 - [x] Multiview and a tally/automation HTTP API
 - [x] Two-screen stage layout and a media library with drag & drop
 - [x] Media manager: search, sort, rename, multi-select, posters and cross-panel drag
+- [x] Simple workspace with a drop-anywhere target
 - [ ] Audio mixer for embedded media sound
 - [ ] Stream output (RTMP/SRT) from the program bus
 - [ ] Multi-machine sync (one control surface, many players)
@@ -413,6 +439,8 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 |---|---|
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
+| **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
+| **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
 | **Giao diện hai màn hình** | Chuyển khung hình thành cặp **XEM TRƯỚC \| CHƯƠNG TRÌNH** (hoặc hai đầu ra LED bất kỳ) bằng một nút — mỗi bên có ô chọn nguồn riêng và nút đổi chỗ. |
 | **Thư viện ảnh / video** | Quản lý tệp đầy đủ: tìm kiếm, sắp xếp, đổi tên, chọn nhiều để xoá, hiện dung lượng và ảnh đại diện của video. Bấm để đưa vào kịch bản, kéo vào khung hình / vào một lớp / vào tab Playlist, hoặc bấm ▶ để phát ngay. |
 | **Chuyển nguồn xem trước / lên sóng** | Hai bus PVW và PGM: bấm kịch bản để xem trước (có ảnh thu nhỏ), rồi **TAKE** để đưa lên sóng với chuyển cảnh tuỳ chọn. |
@@ -540,6 +568,25 @@ Khi đặt mã truy cập, gửi kèm `?pin=` hoặc header `x-lumenwall-pin`. A
 | `Esc` | Bỏ chọn lớp / thoát toàn màn hình |
 | `I` | (trên cửa sổ đầu ra) hiện tên đầu ra |
 | nhấp đúp | (trên cửa sổ đầu ra) vào toàn màn hình |
+
+### Giao diện Dễ dùng (mặc định)
+
+LumenWall mở ra ở giao diện gọn, xoay quanh một câu hỏi: *bây giờ màn hình LED chiếu gì?*
+
+* **Một màn hình lớn** ở giữa — đúng những gì màn LED đang phát.
+* **Ảnh / video · Chữ · Đồng hồ · Đếm ngược · Màu nền** — năm nút lớn, bấm là thêm ngay lên màn hình.
+* Dải **Kịch bản**: bấm một thẻ là lên sóng ngay.
+* Dải **Media**: ảnh và video của bạn. **Kéo một tệp vào màn hình** (hoặc bấm vào nó) để chiếu, hoặc
+  kéo tệp từ Finder/Explorer thả vào cửa sổ — khi kéo, app hiện khung "thả vào đây" lớn và tệp cũng
+  được thêm vào thư viện.
+* Nút **Chỉnh sửa** (góc dưới phải) mở bảng thuộc tính của lớp đang chọn; bấm ra ngoài để đóng.
+* Bấm **Dễ dùng / Chuyên nghiệp** trên thanh trên cùng để chuyển sang bản đầy đủ (đầu ra, lớp,
+  playlist, đa cửa sổ, quản lý thư viện). Lựa chọn được ghi nhớ.
+
+<div align="center">
+<img src="docs/screenshot-simple.png" width="49%" alt="Giao diện dễ dùng" />
+<img src="docs/screenshot-simple-edit.png" width="49%" alt="Giao diện dễ dùng với bảng chỉnh sửa" />
+</div>
 
 ### Giao diện hai màn hình
 

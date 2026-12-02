@@ -79,6 +79,9 @@
     </div>
 
     <div class="topbar-actions">
+      <button class="btn ghost mode-switch" id="btnMode" data-i18n-title="modeTitle">
+        <svg class="ico"><use href="#i-grid" /></svg><span id="modeLabel" data-i18n="uiSimple">Simple</span>
+      </button>
       <button class="lang-switch" id="langSwitch" title="English / Tiếng Việt">
         <svg class="ico"><use href="#i-globe" /></svg>
         <span id="langLabel">EN</span>
@@ -243,6 +246,44 @@
         </button>
       </div>
 
+      <div class="simple-dock" id="simpleDock">
+        <div class="quick-actions" id="quickActions">
+          <button class="quick-btn primary" data-quick="image">
+            <svg class="ico"><use href="#i-image"/></svg><span data-i18n="addPhoto">Photo / video</span>
+          </button>
+          <button class="quick-btn" data-quick="text">
+            <svg class="ico"><use href="#i-text"/></svg><span data-i18n="addText">Text</span>
+          </button>
+          <button class="quick-btn" data-quick="clock">
+            <svg class="ico"><use href="#i-clock"/></svg><span data-i18n="addClock">Clock</span>
+          </button>
+          <button class="quick-btn" data-quick="countdown">
+            <svg class="ico"><use href="#i-countdown"/></svg><span data-i18n="addCountdown">Countdown</span>
+          </button>
+          <button class="quick-btn" data-quick="solid">
+            <svg class="ico"><use href="#i-solid"/></svg><span data-i18n="addSolid">Colour</span>
+          </button>
+        </div>
+
+        <div class="strip-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-star" /></svg><span data-i18n="navScenes">Scenes</span></h2>
+            <div class="spacer"></div>
+            <button class="btn mini" id="stripAddScene" data-i18n-title="newScene">
+              <svg class="ico"><use href="#i-plus" /></svg>
+            </button>
+          </div>
+          <div class="scene-strip" id="sceneStrip"></div>
+        </div>
+        <div class="strip-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-film" /></svg><span data-i18n="media">Media</span></h2>
+            <span class="strip-hint" data-i18n="dragToScreen">Drag a photo or video onto the screen</span>
+          </div>
+          <div class="media-strip" id="mediaStrip"></div>
+        </div>
+      </div>
+
       <div class="layers-panel">
         <div class="block-head">
           <h2><svg class="ico"><use href="#i-layers" /></svg><span data-i18n="layers">Layers</span></h2>
@@ -261,6 +302,19 @@
       <div id="inspector" class="inspector"></div>
     </aside>
   </main>
+
+  <button class="screen-edit" id="btnEdit" data-i18n-title="edit">
+    <svg class="ico"><use href="#i-gear" /></svg><span data-i18n="edit">Edit</span>
+  </button>
+  <div class="edit-backdrop" id="editBackdrop" hidden></div>
+
+  <div class="drop-overlay" id="dropOverlay" hidden>
+    <div class="drop-card">
+      <svg class="ico" viewBox="0 0 24 24"><path d="M12 16V4M12 4l-4.5 4.5M12 4l4.5 4.5"/><path d="M4 15v3a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-3"/></svg>
+      <strong data-i18n="dropHere">Drop to put it on the LED screen</strong>
+      <span data-i18n="dropHereSub">Images and videos are added to the library too</span>
+    </div>
+  </div>
 
   <footer class="statusbar">
     <span class="status-item"><i class="dot ok"></i><span id="statusText">Ready</span></span>
