@@ -213,27 +213,6 @@ ipcMain.handle('app:info', () => ({
 ipcMain.handle('remote:info', () => remote.info());
 
 // used by the activation screen when WebCrypto is unavailable
-ipcMain.handle('license:sha256', (_e, text) =>
-  require('crypto').createHash('sha256').update(String(text || ''), 'utf8').digest('hex'));
-
-function applyRemoteConfig(state) {
-  const cfg = (state && state.webremote) || {};
-  try {
-    remote.configure({ enabled: !!cfg.enabled, port: cfg.port || 7801, pin: cfg.pin || '', state });
-  } catch (err) {
-    console.error('[web-remote] configure failed', err.message);
-  }
-}
-
-ipcMain.handle('media:url', (_e, filePath) => {
-  if (typeof filePath !== 'string' || !filePath) return '';
-  try {
-    return require('url').pathToFileURL(filePath).href;
-  } catch (err) {
-    return '';
-  }
-});
-
 ipcMain.on('output:identify', (_e, screenId) => {
   const win = outputWindows.get(screenId);
   if (win && !win.isDestroyed()) win.webContents.send('identify', screenId);

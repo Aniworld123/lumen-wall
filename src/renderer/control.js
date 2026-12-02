@@ -69,11 +69,6 @@
     i18n.setLang(state.lang || 'en');
     document.body.dataset.theme = state.theme || 'light';
 
-    // the control surface stays locked until the access password has been entered
-    if (!LW.license.isActivated(state)) {
-      showLock();
-      return;
-    }
     await startSurface();
   }
 
@@ -137,90 +132,12 @@
     setStatus(t('saved'), 'ok');
   }
 
-  /* ---------------------------------------------------------------- license */
-  const LOCK_TEXT = {
-    vi: {
-      sub: 'Nhập mật khẩu để sử dụng phần mềm',
-      btn: 'Kích hoạt',
-      wrong: 'Mật khẩu không đúng. Vui lòng thử lại.',
-      contact: 'Liên hệ để lấy mật khẩu:',
-      checking: 'Đang kiểm tra…',
-      ok: 'Kích hoạt thành công'
-    },
-    en: {
-      sub: 'Enter your access password to use the software',
-      btn: 'Activate',
-      wrong: 'Wrong password. Please try again.',
-      contact: 'Contact us to get the password:',
-      checking: 'Checking…',
-      ok: 'Activated successfully'
-    }
-  };
-  let lockLang = 'vi';
-
-  function applyLockLang() {
-    const dict = LOCK_TEXT[lockLang] || LOCK_TEXT.vi;
-    const sub = $('#lockSub');
-    const btn = $('#lockBtn');
-    const contact = $('#lockContactLabel');
-    if (sub) sub.textContent = dict.sub;
-    if (btn) btn.textContent = dict.btn;
-    if (contact) contact.textContent = dict.contact;
-    document.querySelectorAll('[data-lock-lang]').forEach((b) => {
-      b.classList.toggle('on', b.dataset.lockLang === lockLang);
-    });
-  }
-
-  function showLock() {
-    const lock = $('#lockScreen');
-    if (!lock) return;
-    lock.hidden = false;
-    applyLockLang();
-    document.querySelectorAll('[data-lock-lang]').forEach((b) => {
-      b.onclick = () => {
-        lockLang = b.dataset.lockLang;
-        applyLockLang();
-      };
-    });
-
-    const form = $('#lockForm');
-    const input = $('#lockInput');
-    const err = $('#lockError');
-    const btn = $('#lockBtn');
-    form.onsubmit = async (e) => {
-      e.preventDefault();
-      const dict = LOCK_TEXT[lockLang] || LOCK_TEXT.vi;
-      err.hidden = true;
-      btn.disabled = true;
-      btn.textContent = dict.checking;
-      const ok = await LW.license.check(input.value);
-      btn.disabled = false;
-      if (!ok) {
-        btn.textContent = dict.btn;
-        err.textContent = dict.wrong;
-        err.hidden = false;
-        input.select();
-        return;
-      }
-      LW.license.activate(state);
-      state.lang = lockLang;
-      i18n.setLang(state.lang);
-      persist(); // writes the activation flag so the next launch stays unlocked
-      lock.hidden = true;
-      setTimeout(() => startSurface(), 30);
-    };
-    setTimeout(() => input && input.focus(), 120);
-  }
-
   function normalize(loaded) {
     let st = loaded;
-    const license = (loaded && loaded.license) || null;
     if (!st || !Array.isArray(st.scenes) || st.scenes.length === 0) {
       st = LW.scenes.defaultState();
     }
-    // never lose an activation when the rest of the state has to be rebuilt
-    if (license) st.license = license;
-    st.license = Object.assign({ active: false, activatedAt: null }, st.license || {});
+    delete st.license;
     st.lang = st.lang === 'vi' ? 'vi' : 'en';
     st.theme = st.theme === 'dark' ? 'dark' : 'light';
     st.scenes = st.scenes.map((sc, i) => {
@@ -1622,14 +1539,6 @@
           <p class="hint">B — ${t('scBlackout')}<br>F — ${t('scFreeze')}<br>P — ${t('play')} / ${t('pause')}<br>N — ${t('next')}<br>G — ${t('scTest')}<br>1…9 — ${t('scScenes')}<br>Esc — ${t('cancel')}</p>
         </div>
         <div class="insp-section">
-          <h3>${t('activation')}</h3>
-          <p class="hint" id="licStatus">${LW.license.isActivated(state) ? t('activated') : t('notActivated')}</p>
-          <div style="display:flex;gap:8px">
-            <button class="btn" data-deactivate style="flex:1">${t('deactivate')}</button>
-          </div>
-          <p class="hint">${t('contactForPass')} <a href="mailto:${LW.license.CONTACT}" style="color:var(--orange-600);font-weight:700">${LW.license.CONTACT}</a></p>
-        </div>
-        <div class="insp-section">
           <h3>${t('about')}</h3>
           <p class="hint">${t('aboutText')}<br><br>${t('version')} ${info.version} · Electron ${info.electron || '—'} · ${info.platform}</p>
         </div>
@@ -1663,15 +1572,6 @@
       setTimeout(() => refreshRemoteInfo(wrap), 600);
     };
     refreshRemoteInfo(wrap);
-
-    const deact = wrap.querySelector('[data-deactivate]');
-    if (deact) deact.onclick = async () => {
-      const sure = await confirmDialog(t('confirmDeactivate'));
-      if (!sure) return;
-      LW.license.deactivate(state);
-      persist();
-      setTimeout(() => location.reload(), 400);
-    };
 
     wrap.querySelectorAll('[data-set-lang]').forEach((b) => {
       b.onclick = () => {

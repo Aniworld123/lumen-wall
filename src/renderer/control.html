@@ -46,47 +46,6 @@
   </svg>
 
 
-  <!-- activation gate -->
-  <div class="lock" id="lockScreen" hidden>
-    <div class="lock-card">
-      <div class="lock-logo">
-        <svg viewBox="0 0 40 40" aria-hidden="true">
-          <rect x="2" y="2" width="36" height="36" rx="11" fill="url(#lk)" />
-          <circle cx="14" cy="14" r="3.1" fill="#fff" />
-          <circle cx="26" cy="14" r="3.1" fill="#fff" opacity=".85" />
-          <circle cx="14" cy="26" r="3.1" fill="#fff" opacity=".85" />
-          <circle cx="26" cy="26" r="3.1" fill="#fff" opacity=".65" />
-          <defs>
-            <linearGradient id="lk" x1="0" y1="0" x2="1" y2="1">
-              <stop offset="0" stop-color="#ff8a1e" />
-              <stop offset="1" stop-color="#ff5a00" />
-            </linearGradient>
-          </defs>
-        </svg>
-      </div>
-      <h2 class="lock-title">LumenWall</h2>
-      <p class="lock-sub" id="lockSub">Nhập mật khẩu để sử dụng phần mềm</p>
-
-      <div class="lock-lang">
-        <button data-lock-lang="vi" class="on">Tiếng Việt</button>
-        <button data-lock-lang="en">English</button>
-      </div>
-
-      <form id="lockForm" autocomplete="off">
-        <input id="lockInput" type="password" spellcheck="false" placeholder="••••••••" />
-        <button type="submit" class="btn primary lock-btn" id="lockBtn">Kích hoạt</button>
-      </form>
-
-      <p class="lock-error" id="lockError" hidden></p>
-
-      <div class="lock-contact">
-        <span id="lockContactLabel">Liên hệ để lấy mật khẩu:</span>
-        <a id="lockMail" href="mailto:ductin117@gmail.com">ductin117@gmail.com</a>
-      </div>
-      <p class="lock-foot">LumenWall · LED Screen Controller Studio</p>
-    </div>
-  </div>
-
   <header class="topbar">
     <div class="brand">
       <div class="logo">
@@ -257,7 +216,6 @@
     <span class="status-item" id="versionTag"></span>
   </footer>
 
-  <script src="js/license.js"></script>
   <script src="js/i18n.js"></script>
   <script src="js/compositor.js"></script>
   <script src="js/scenes.js"></script>

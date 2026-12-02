@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-43%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-37%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -254,17 +254,8 @@ Press **Record** in the toolbar (an output must be enabled). LumenWall captures 
 the output's content frame rate and writes a WebM file when you stop; a save dialog lets you pick the
 destination (defaults to your Videos folder). Recording is local — no streaming service involved.
 
-### Activation
-
-On first launch LumenWall asks for an access password. Get it by writing to
-**[ductin117@gmail.com](mailto:ductin117@gmail.com)**. After a correct entry the app remembers you on
-that machine (the check key is stored in the browser storage, and only a salted SHA-256 digest of the
-password ships with the source). **Settings → Activation** shows the status and lets you deactivate
-the machine again.
-
 <div align="center">
-<img src="docs/screenshot-activation.png" width="49%" alt="Activation screen" />
-<img src="docs/screenshot-keying.png" width="49%" alt="Keying and colour controls" />
+<img src="docs/screenshot-keying.png" width="60%" alt="Keying and colour controls" />
 </div>
 
 ### Network pixel output (experimental)
@@ -524,13 +515,6 @@ trong nội dung để chèn vào câu ("Đội nhà **{value}**").
 
 Bấm **Ghi hình** trên thanh công cụ (cần bật ít nhất một đầu ra). LumenWall ghi canvas chương trình
 theo khung hình/giây của đầu ra và lưu tệp WebM khi bạn dừng; hộp thoại lưu cho phép chọn nơi lưu.
-
-### Kích hoạt
-
-Lần đầu mở, LumenWall yêu cầu mật khẩu sử dụng. Liên hệ
-**[ductin117@gmail.com](mailto:ductin117@gmail.com)** để lấy mật khẩu. Sau khi nhập đúng, máy đó được
-ghi nhớ; trong mã nguồn chỉ có bản băm SHA-256 có muối của mật khẩu. **Cài đặt → Kích hoạt** hiển thị
-trạng thái và cho phép huỷ kích hoạt.
 
 ### Xuất qua mạng (thử nghiệm)
 

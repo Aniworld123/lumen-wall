@@ -99,9 +99,7 @@ async function testControl() {
   window.addEventListener('error', (e) => errors.push(e.message));
 
   // activate the copy used by the feature tests
-  window.localStorage.setItem('lumenwall.state.v1', JSON.stringify({ license: { active: true } }));
 
-  evalFile(window, 'js/license.js');
   evalFile(window, 'js/i18n.js');
   evalFile(window, 'js/compositor.js');
   evalFile(window, 'js/scenes.js');
@@ -326,53 +324,6 @@ async function testOutput() {
   return null;
 }
 
-/* --------------------------------------------------------------- activation */
-async function testActivation() {
-  const dom = loadWindow('control.html');
-  const { window } = dom;
-  const doc = window.document;
-  window.TextEncoder = TextEncoder;
-  Object.defineProperty(window, 'crypto', { value: require('crypto').webcrypto, configurable: true });
-
-  const errors = [];
-  window.addEventListener('error', (e) => errors.push(e.message));
-
-  evalFile(window, 'js/license.js');
-  evalFile(window, 'js/i18n.js');
-  evalFile(window, 'js/compositor.js');
-  evalFile(window, 'js/scenes.js');
-  evalFile(window, 'control.js');
-  await sleep(300);
-
-  const lock = doc.getElementById('lockScreen');
-  check('lock screen is shown before activation', !!lock && lock.hidden === false);
-  check('contact address shown on lock screen', /ductin117@gmail\.com/.test(doc.getElementById('lockMail').textContent));
-
-  const form = doc.getElementById('lockForm');
-  const input = doc.getElementById('lockInput');
-  input.value = 'definitely-not-the-password';
-  form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-  await sleep(250);
-  check('wrong password keeps the app locked', lock.hidden === false &&
-    doc.getElementById('lockError').hidden === false);
-
-  // the real password is never stored in the repository; supply it out of band
-  const pass = process.env.LW_TEST_PASS;
-  if (pass) {
-    input.value = pass;
-    form.dispatchEvent(new window.Event('submit', { bubbles: true, cancelable: true }));
-    await sleep(500);
-    check('correct password unlocks the surface', lock.hidden === true);
-    check('surface boots after unlock', doc.querySelectorAll('#sceneList .scene-item').length >= 5,
-      `${doc.querySelectorAll('#sceneList .scene-item').length} scenes`);
-  } else {
-    results.push('  skip password acceptance (set LW_TEST_PASS to run it)');
-  }
-
-  check('no runtime errors on the lock screen', errors.length === 0, errors.join(' | '));
-  dom.window.close();
-}
-
 /* --------------------------------------------------------------- web remote */
 async function testWebRemote() {
   const http = require('http');
@@ -435,7 +386,6 @@ async function testWebRemote() {
 
 (async function main() {
   console.log('LumenWall smoke test\n');
-  await testActivation();
   await testControl();
   await testOutput();
   await testWebRemote();

@@ -38,7 +38,6 @@ contextBridge.exposeInMainWorld('lw', {
   getDisplays: () => ipcRenderer.invoke('displays:get'),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   getFilePath,
-  sha256: (text) => ipcRenderer.invoke('license:sha256', text),
   mediaUrl: (filePath) => ipcRenderer.invoke('media:url', filePath),
   identify: (screenId) => ipcRenderer.send('output:identify', screenId),
   openOutput: (screenId) => ipcRenderer.send('output:open', screenId),

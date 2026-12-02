@@ -247,7 +247,6 @@
         loop: true
       },
       webremote: { enabled: false, port: 7801, pin: '' },
-      license: { active: false, activatedAt: null },
       settings: {
         outputFps: 60,
         showGuides: true,
