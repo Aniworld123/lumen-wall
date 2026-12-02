@@ -56,7 +56,8 @@ function createControlWindow() {
       preload: path.join(__dirname, 'preload.js'),
       contextIsolation: true,
       nodeIntegration: false,
-      backgroundThrottling: false
+      backgroundThrottling: false,
+      webviewTag: true
     }
   });
 
@@ -98,7 +99,8 @@ function ensureOutputWindow(screenState) {
       contextIsolation: true,
       nodeIntegration: false,
       backgroundThrottling: false,
-      offscreen: false
+      offscreen: false,
+      webviewTag: true
     }
   });
 

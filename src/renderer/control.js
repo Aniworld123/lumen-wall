@@ -16,12 +16,12 @@
   ];
 
   const TYPE_ICON = {
-    text: 'i-text', image: 'i-image', video: 'i-video', camera: 'i-camera', clock: 'i-clock',
+    text: 'i-text', image: 'i-image', video: 'i-video', camera: 'i-camera', web: 'i-globe', clock: 'i-clock',
     countdown: 'i-countdown', solid: 'i-solid', gradient: 'i-gradient',
     matrix: 'i-matrix', pattern: 'i-pattern'
   };
   const TYPE_LABEL = {
-    text: 'layerText', image: 'layerImage', video: 'layerVideo', camera: 'layerCamera', clock: 'layerClock',
+    text: 'layerText', image: 'layerImage', video: 'layerVideo', camera: 'layerCamera', web: 'layerWeb', clock: 'layerClock',
     countdown: 'layerCountdown', solid: 'layerSolid', gradient: 'layerGradient',
     matrix: 'layerMatrix', pattern: 'layerPattern'
   };
@@ -39,6 +39,7 @@
   let statusTimer = null;
   let cameraDevices = [];
   let pvwComp = null;
+  let webOverlay = null;
   let mvComps = new Map();
   const dualComps = { a: null, b: null };
   let dualSig = '';
@@ -77,6 +78,9 @@
   async function startSurface() {
     previewComp = new LW.Compositor($('#preview'));
     previewComp.start();
+    if ($('#webHost') && window.LW && LW.WebOverlay && $('#preview')) {
+      webOverlay = new LW.WebOverlay($('#webHost'), $('#preview'));
+    }
     if ($('#pvwCanvas')) {
       pvwComp = new LW.Compositor($('#pvwCanvas'));
       pvwComp.resize(208, 116);
@@ -96,6 +100,7 @@
     bindDual();
     bindMedia();
     bindSimpleWorkspace();
+    bindScreenBar();
     bindStageEditing();
     bindScreenSize();
     applyUiMode();
@@ -355,6 +360,7 @@
     renderMultiview();
     renderMedia();
     renderMediaStrip();
+    renderScreenBar();
     renderSceneStrip();
     renderDual();
     updateSelectionBox();
@@ -697,7 +703,15 @@
     return null;
   }
 
+  function syncWebPreview() {
+    if (!webOverlay) return;
+    const scene = (previewComp && previewComp.scene) || currentScene();
+    webOverlay.setHidden(!!state.blackout || state.layout === 'dual');
+    webOverlay.sync(scene ? scene.layers : [], !state.blackout);
+  }
+
   function updateSelectionBox() {
+    syncWebPreview();
     const box = $('#selBox');
     const tip = $('#selTip');
     const overlay = $('#stageOverlay');
@@ -1060,6 +1074,76 @@
     });
   }
 
+  function renderScreenBar() {
+    const row = $('#screenRow');
+    if (!row || document.body.dataset.ui !== 'simple') return;
+    row.innerHTML = state.screens
+      .map((sc) => {
+        const opts = [`<option value="" ${sc.sceneMode !== 'scene' ? 'selected' : ''}>${t('followProgram')}</option>`]
+          .concat(state.scenes.map((s2) => `<option value="${s2.id}" ${sc.sceneMode === 'scene' && sc.sceneId === s2.id ? 'selected' : ''}>${escapeHtml(s2.name)}</option>`))
+          .join('');
+        return `
+        <div class="screen-card ${sc.enabled ? 'on' : ''}" data-screen-row="${sc.id}">
+          <button class="screen-power" data-screen-act="toggle">${sc.enabled ? 'ON' : 'OFF'}</button>
+          <div class="screen-meta">
+            <b>${escapeHtml(sc.name)}</b>
+            <span>${sc.contentW} × ${sc.contentH}</span>
+          </div>
+          <select data-screen-act="scene">${opts}</select>
+        </div>`;
+      })
+      .join('');
+  }
+
+  function bindScreenBar() {
+    const row = $('#screenRow');
+    if (row) {
+      row.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-screen-act="toggle"]');
+        if (!btn) return;
+        const card = btn.closest('[data-screen-row]');
+        const screen = state.screens.find((x) => x.id === card.dataset.screenRow);
+        if (!screen) return;
+        screen.enabled = !screen.enabled;
+        persist();
+        renderOutputs();
+        renderScreenBar();
+        syncPreview(false);
+        setStatus(`${screen.name}: ${screen.enabled ? 'ON' : 'OFF'}`, 'ok');
+      });
+      row.addEventListener('change', (e) => {
+        const sel = e.target.closest('[data-screen-act="scene"]');
+        if (!sel) return;
+        const card = sel.closest('[data-screen-row]');
+        const screen = state.screens.find((x) => x.id === card.dataset.screenRow);
+        if (!screen) return;
+        if (sel.value) {
+          screen.sceneMode = 'scene';
+          screen.sceneId = sel.value;
+        } else {
+          screen.sceneMode = 'program';
+          screen.sceneId = '';
+        }
+        persist();
+        renderOutputs();
+        renderScreenBar();
+        setStatus(t('screenIndependent'), 'ok');
+      });
+    }
+    const add = $('#screenAdd');
+    if (add) {
+      add.addEventListener('click', () => {
+        const target = displays.find((d) => !state.screens.some((x) => x.displayId === d.id)) || displays[0];
+        const created = makeScreen(target);
+        state.screens.push(created);
+        selectedOutputId = created.id;
+        persist();
+        renderOutputs();
+        renderScreenBar();
+      });
+    }
+  }
+
   function renderMediaStrip() {
     const strip = $('#mediaStrip');
     if (!strip) return;
@@ -1097,6 +1181,12 @@
         const type = btn.dataset.quick;
         if (type === 'image' || type === 'video') {
           pickMediaFiles({ place: true });
+          return;
+        }
+        if (type === 'web') {
+          addLayerOfType('web');
+          setEditing(true);
+          setStatus(t('webHint'), 'ok');
           return;
         }
         addLayerOfType(type);
@@ -2448,7 +2538,7 @@
         <textarea data-key="${f.key}" rows="3">${escapeHtml(v == null ? '' : v)}</textarea></div>`;
     }
     if (f.type === 'text') {
-      if (f.key === 'url' && layer.source !== 'url') return '';
+      if (f.key === 'url' && layer.type === 'camera' && layer.source !== 'url') return '';
       return `<div class="field"><label>${label}</label>
         <input type="text" data-key="${f.key}" value="${escapeHtml(v == null ? '' : v)}" /></div>`;
     }

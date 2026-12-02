@@ -529,6 +529,40 @@
       paint(entry.video);
     },
 
+    /** The live frame is an <iframe> painted above the canvas by LW.WebOverlay;
+     *  here we only draw a labelled box so nothing looks empty underneath. */
+    web(ctx, l, box) {
+      ctx.save();
+      ctx.fillStyle = '#0d0a07';
+      ctx.fillRect(box.x, box.y, box.w, box.h);
+      const label = (LW.scenes && LW.scenes.webLabel) ? LW.scenes.webLabel(l.url) : 'WEB';
+      const pad = Math.min(box.w, box.h) * 0.08;
+      ctx.strokeStyle = 'rgba(255,107,0,0.55)';
+      ctx.lineWidth = Math.max(1, box.h / 300);
+      ctx.setLineDash([box.h / 45, box.h / 70]);
+      ctx.strokeRect(box.x + pad * 0.3, box.y + pad * 0.3, box.w - pad * 0.6, box.h - pad * 0.6);
+      ctx.setLineDash([]);
+      // simple globe
+      const r = Math.min(box.w, box.h) * 0.13;
+      const cx = box.x + box.w / 2;
+      const cy = box.y + box.h / 2 - r * 0.5;
+      ctx.strokeStyle = 'rgba(255,138,30,0.9)';
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      ctx.moveTo(cx - r, cy);
+      ctx.lineTo(cx + r, cy);
+      ctx.moveTo(cx, cy - r);
+      ctx.lineTo(cx, cy + r);
+      ctx.stroke();
+      ctx.fillStyle = 'rgba(255,178,122,0.92)';
+      const size = Math.max(9, Math.min(box.w, box.h) * 0.07);
+      ctx.font = `700 ${size}px system-ui, sans-serif`;
+      ctx.textAlign = 'center';
+      ctx.textBaseline = 'top';
+      ctx.fillText(label, cx, cy + r * 1.5);
+      ctx.restore();
+    },
+
     pattern(ctx, l, box) {
       const kind = l.kind || 'bars';
       const x = box.x;
@@ -939,6 +973,103 @@
 
   LW.Compositor = Compositor;
   LW.painters = painters;
+
+  /**
+   * Live web / YouTube layers.
+   *
+   * The frames are real <iframe> elements placed exactly over the layer rectangle
+   * of the canvas, because web content can never be drawn into a canvas.
+   * They never receive pointer events and are ignored by blackout/freeze.
+   */
+  class WebOverlay {
+    constructor(host, canvas) {
+      this.host = host;
+      this.canvas = canvas;
+      this.frames = new Map(); // layerId -> iframe
+      this.hidden = false;
+    }
+
+    setHidden(flag) {
+      this.hidden = !!flag;
+      this.frames.forEach((frame) => {
+        frame.style.display = this.hidden ? 'none' : '';
+      });
+    }
+
+    _frame(id) {
+      let frame = this.frames.get(id);
+      if (!frame) {
+        // Electron ships a real browser view; a plain browser falls back to an iframe
+        const useWebview = !!(window.lw && window.lw.hasWebview);
+        frame = document.createElement(useWebview ? 'webview' : 'iframe');
+        frame.className = 'lw-web-frame';
+        if (useWebview) {
+          frame.setAttribute('partition', 'persist:lumenwall-web');
+          frame.setAttribute('webpreferences', 'contextIsolation=yes,nodeIntegration=no');
+          frame.setAttribute('allowpopups', 'false');
+        } else {
+          frame.setAttribute('allow', 'autoplay; encrypted-media; picture-in-picture; fullscreen');
+          frame.setAttribute('allowfullscreen', 'true');
+          frame.setAttribute('referrerpolicy', 'origin');
+        }
+        frame.style.cssText = 'position:absolute;border:0;pointer-events:none;background:#000;transform-origin:0 0;';
+        this.host.appendChild(frame);
+        this.frames.set(id, frame);
+      }
+      return frame;
+    }
+
+    /** @param {Array} layers @param {boolean} live */
+    sync(layers, live) {
+      const list = (layers || []).filter((l) => l.type === 'web' && l.visible !== false);
+      const seen = new Set();
+      const canvas = this.canvas;
+      if (!canvas) return;
+      const hostRect = this.host.getBoundingClientRect();
+      const rect = canvas.getBoundingClientRect();
+      const usable = rect.width > 0 && rect.height > 0;
+
+      list.forEach((layer) => {
+        seen.add(layer.id);
+        const frame = this._frame(layer.id);
+        const src = (LW.scenes && LW.scenes.webUrl) ? LW.scenes.webUrl(layer.url) : layer.url || '';
+        if (frame.dataset.src !== src) {
+          frame.dataset.src = src;
+          frame.src = src;
+        }
+        if (!usable) {
+          frame.style.display = 'none';
+          return;
+        }
+        const x = rect.left - hostRect.left + (layer.x || 0) * rect.width;
+        const y = rect.top - hostRect.top + (layer.y || 0) * rect.height;
+        const w = (layer.w == null ? 1 : layer.w) * rect.width;
+        const h = (layer.h == null ? 1 : layer.h) * rect.height;
+        frame.style.left = `${x}px`;
+        frame.style.top = `${y}px`;
+        frame.style.width = `${w}px`;
+        frame.style.height = `${h}px`;
+        frame.style.opacity = String(layer.opacity == null ? 1 : layer.opacity);
+        frame.style.display = this.hidden ? 'none' : '';
+        // the frame is clipped by the host, the inner page is scaled to the box
+        frame.style.borderRadius = `${Math.max(0, (layer.radius || 0) * h)}px`;
+      });
+
+      this.frames.forEach((frame, id) => {
+        if (seen.has(id)) return;
+        frame.remove();
+        this.frames.delete(id);
+      });
+      if (live === false) this.setHidden(true);
+    }
+
+    clear() {
+      this.frames.forEach((f) => f.remove());
+      this.frames.clear();
+    }
+  }
+
+  LW.WebOverlay = WebOverlay;
   LW.listCameras = function () {
     if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
     return navigator.mediaDevices.enumerateDevices()

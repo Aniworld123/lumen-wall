@@ -2,7 +2,7 @@
 <html lang="en">
 <head>
   <meta charset="utf-8" />
-  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob: file:; connect-src 'self' data: file: http: https:; media-src 'self' data: blob: file: http: https:; img-src 'self' data: blob: file: http: https:" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self' 'unsafe-inline' data: blob: file:; connect-src 'self' data: file: http: https:; media-src 'self' data: blob: file: http: https:; img-src 'self' data: blob: file: http: https:; frame-src https: http:; child-src https: http:" />
   <meta name="viewport" content="width=device-width, initial-scale=1" />
   <title>LumenWall — LED Screen Controller Studio</title>
   <link rel="stylesheet" href="css/control.css" />
@@ -235,6 +235,7 @@
           </div>
           <div class="sel-tip" id="selTip" hidden></div>
         </div>
+        <div class="web-host" id="webHost"></div>
         <canvas id="preview"></canvas>
         <div class="live-flag"><span class="pulse"></span><span data-i18n="live">LIVE</span></div>
         <div class="guides" id="guides">
@@ -282,12 +283,27 @@
       </div>
 
       <div class="simple-dock" id="simpleDock">
+        <div class="strip-block screen-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-monitor" /></svg><span data-i18n="screens">Screens</span></h2>
+            <span class="strip-hint" data-i18n="screenIndependent">Each screen can show its own scene</span>
+            <div class="spacer"></div>
+            <button class="btn mini" id="screenAdd" data-i18n-title="addScreen">
+              <svg class="ico"><use href="#i-plus" /></svg>
+            </button>
+          </div>
+          <div class="screen-row" id="screenRow"></div>
+        </div>
+
         <div class="quick-actions" id="quickActions">
           <button class="quick-btn primary" data-quick="image">
             <svg class="ico"><use href="#i-image"/></svg><span data-i18n="addPhoto">Photo / video</span>
           </button>
           <button class="quick-btn" data-quick="text">
             <svg class="ico"><use href="#i-text"/></svg><span data-i18n="addText">Text</span>
+          </button>
+          <button class="quick-btn" data-quick="web">
+            <svg class="ico"><use href="#i-globe"/></svg><span data-i18n="layerWeb">Web / YouTube</span>
           </button>
           <button class="quick-btn" data-quick="clock">
             <svg class="ico"><use href="#i-clock"/></svg><span data-i18n="addClock">Clock</span>

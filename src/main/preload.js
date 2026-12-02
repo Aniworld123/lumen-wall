@@ -38,6 +38,7 @@ contextBridge.exposeInMainWorld('lw', {
   getDisplays: () => ipcRenderer.invoke('displays:get'),
   getAppInfo: () => ipcRenderer.invoke('app:info'),
   getFilePath,
+  hasWebview: true,
   mediaUrl: (filePath) => ipcRenderer.invoke('media:url', filePath),
   pickMedia: () => ipcRenderer.invoke('media:pick'),
   identify: (screenId) => ipcRenderer.send('output:identify', screenId),

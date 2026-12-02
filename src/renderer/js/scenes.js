@@ -9,7 +9,7 @@
     return `${prefix || 'id'}_${Date.now().toString(36)}${seq.toString(36)}`;
   }
 
-  const LAYER_TYPES = ['text', 'image', 'video', 'camera', 'clock', 'countdown', 'solid', 'gradient', 'matrix', 'pattern'];
+  const LAYER_TYPES = ['text', 'image', 'video', 'camera', 'web', 'clock', 'countdown', 'solid', 'gradient', 'matrix', 'pattern'];
 
   function baseLayer(type, patch) {
     return Object.assign({
@@ -75,6 +75,11 @@
       fit: 'cover',
       mirror: false
     }),
+    web: () => baseLayer('web', {
+      name: 'Web / YouTube',
+      url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
+      fit: 'cover'
+    }),
     clock: () => baseLayer('clock', {
       name: 'Clock',
       color: '#ffffff',
@@ -121,6 +126,45 @@
     }),
     pattern: () => baseLayer('pattern', { name: 'Pattern', kind: 'bars', count: 16, label: '' })
   };
+
+  /** Turn a pasted link into something that can be embedded in a frame. */
+  function webUrl(input) {
+    const raw = String(input || '').trim();
+    if (!raw) return '';
+    const yt = raw.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i);
+    const listMatch = raw.match(/[?&]list=([A-Za-z0-9_-]+)/i);
+    if (yt) {
+      const id = yt[1];
+      const params = [
+        'autoplay=1',
+        'mute=1',
+        'controls=0',
+        'modestbranding=1',
+        'rel=0',
+        'playsinline=1',
+        'loop=1',
+        listMatch ? `playlist=${listMatch[1]}` : `playlist=${id}`
+      ];
+      return `https://www.youtube.com/embed/${id}?${params.join('&')}`;
+    }
+    if (listMatch && /youtube\.com/i.test(raw)) {
+      return `https://www.youtube.com/embed/videoseries?list=${listMatch[1]}&autoplay=1&mute=1&controls=0&loop=1`;
+    }
+    if (!/^https?:\/\//i.test(raw)) return `https://${raw}`;
+    return raw;
+  }
+
+  /** Short label for the painting placeholder. */
+  function webLabel(input) {
+    const raw = String(input || '').trim();
+    if (!raw) return 'WEB';
+    try {
+      const url = new URL(/^https?:\/\//i.test(raw) ? raw : `https://${raw}`);
+      return url.hostname.replace(/^www\./, '').toUpperCase();
+    } catch (e) {
+      return 'WEB';
+    }
+  }
 
   function createLayer(type) {
     return (builders[type] || builders.solid)();
@@ -366,6 +410,13 @@
       F.num('speed', 'speed', 0, 400, 1),
       F.range('textScale', 'fontSize', 0.2, 1.2, 0.05, '×')
     ],
+    web: [
+      F.text('url', 'webUrl'),
+      F.select('fit', 'fit', [
+        { value: 'cover', label: 'fill' },
+        { value: 'contain', label: 'fit' }
+      ])
+    ],
     pattern: [
       F.select('kind', 'patternKind', [
         { value: 'bars', label: 'bars' },
@@ -468,7 +519,7 @@
 
   const TRANSITIONS = ['cut', 'fade', 'dip', 'wipe', 'slide'];
 
-  LW.scenes = { createScene, createLayer, builders, LAYER_TYPES, defaultState, uid, TRANSITIONS };
+  LW.scenes = { createScene, createLayer, builders, LAYER_TYPES, defaultState, uid, TRANSITIONS, webUrl, webLabel };
   LW.effectFields = effectFields;
   LW.adjustFields = adjustFields;
   LW.schemas = schemas;

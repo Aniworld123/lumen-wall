@@ -1280,3 +1280,46 @@ body[data-ui="simple"] .mode-switch.on,
 .size-pop-head { display: flex; align-items: center; gap: 8px; margin-bottom: 8px; }
 .size-pop-head strong { font-size: 12px; }
 .size-pop-name { font-size: 10.5px; color: var(--orange-600); font-weight: 700; }
+
+/* -------------------------------------------------- live web / YouTube layer */
+.web-host {
+  position: absolute;
+  inset: 0;
+  overflow: hidden;
+  pointer-events: none;
+  z-index: 4;
+  border-radius: 4px;
+}
+.web-host .lw-web-frame { box-shadow: 0 8px 30px rgba(0, 0, 0, 0.35); }
+
+/* ---------------------------------------------------- independent screens */
+.screen-row { display: flex; gap: 8px; overflow-x: auto; padding-bottom: 2px; }
+.screen-card {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 6px 8px;
+  border-radius: 10px;
+  border: 1.5px solid var(--orange-200);
+  background: var(--orange-50);
+  min-width: 268px;
+}
+.screen-card.on { border-color: var(--orange-500); background: var(--white); box-shadow: 0 0 0 2px var(--orange-100); }
+.screen-power {
+  width: 44px;
+  height: 26px;
+  border-radius: 999px;
+  border: 1px solid var(--orange-300);
+  background: var(--white);
+  color: var(--orange-700);
+  font-size: 9.5px;
+  font-weight: 800;
+  letter-spacing: 0.04em;
+  cursor: pointer;
+}
+.screen-card.on .screen-power { background: var(--orange-500); border-color: var(--orange-500); color: #fff; }
+.screen-meta { display: flex; flex-direction: column; min-width: 74px; }
+.screen-meta b { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.screen-meta span { font-size: 9.5px; color: var(--ink-300); }
+.screen-card select { width: 118px; height: 26px; font-size: 10.5px; }

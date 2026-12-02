@@ -205,7 +205,7 @@ async function testControl() {
   check('simple workspace is the default interface', doc.body.dataset.ui === 'simple', doc.body.dataset.ui);
   check('simple dock exposes quick actions and strips',
     !!doc.getElementById('simpleDock') &&
-    doc.querySelectorAll('#quickActions .quick-btn').length === 5 &&
+    doc.querySelectorAll('#quickActions .quick-btn').length >= 6 &&
     !!doc.getElementById('mediaStrip') && !!doc.getElementById('sceneStrip'));
   check('drop overlay exists and starts hidden',
     !!doc.getElementById('dropOverlay') && doc.getElementById('dropOverlay').hidden === true);
@@ -215,6 +215,17 @@ async function testControl() {
   doc.getElementById('btnMode').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   await sleep(120);
   check('mode switch returns to the simple workspace', doc.body.dataset.ui === 'simple');
+
+  // web / YouTube layer
+  check('web layer type is offered in the composer', /data-add="web"/.test(doc.getElementById('addLayerBar').innerHTML));
+  check('web url helper turns watch links into embeds',
+    /youtube\.com\/embed\//.test(window.LW.scenes.webUrl('https://www.youtube.com/watch?v=abc12345678')));
+  check('web overlay host exists over the preview', !!doc.getElementById('webHost'));
+
+  // independent screens
+  check('simple workspace lists the screens',
+    doc.querySelectorAll('#screenRow .screen-card').length >= 1,
+    `${doc.querySelectorAll('#screenRow .screen-card').length} cards`);
 
   // on-screen editing + screen size
   check('layer selection overlay has eight resize handles',

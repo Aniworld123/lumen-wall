@@ -16,6 +16,8 @@
   const badge = document.getElementById('badge');
 
   const comp = new window.LW.Compositor(canvas);
+  const webHost = document.getElementById('webHost');
+  const webOverlay = (webHost && window.LW.WebOverlay) ? new window.LW.WebOverlay(webHost, canvas) : null;
   let state = null;
   let screen = null;
   let netTimer = null;
@@ -33,6 +35,13 @@
       return (state.scenes || []).find((sc) => sc.id === s.sceneId) || null;
     }
     return (state.scenes || []).find((sc) => sc.id === state.activeSceneId) || (state.scenes || [])[0] || null;
+  }
+
+  function syncWeb() {
+    if (!webOverlay) return;
+    const scene = comp.scene || null;
+    webOverlay.setHidden(!!(state && state.blackout));
+    webOverlay.sync(scene ? scene.layers : [], !(state && state.blackout));
   }
 
   function applyState(next, { force = false } = {}) {
@@ -68,6 +77,7 @@
     layout(cw, ch, screen.scaling || 'fit');
     setupNetwork();
     updateBadge();
+    syncWeb();
   }
 
   function layout(cw, ch, scaling) {
@@ -221,6 +231,7 @@
   }
 
   if (window.lw) {
+    window.addEventListener('resize', () => { setTimeout(syncWeb, 60); });
     window.lw.onState((next) => applyState(next));
     if (window.lw.onRecordStart) window.lw.onRecordStart(() => startRecording());
     if (window.lw.onRecordStop) window.lw.onRecordStop(() => stopRecording());

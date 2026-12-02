@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-53%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-57%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -47,6 +47,8 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
+| **Built-in browser · YouTube on the LED** | Add a **Web / YouTube** layer, paste any YouTube link (`watch`, `shorts`, `live`, `youtu.be`, playlists) or any web page address — it plays full-frame on the LED, muted, looped and without YouTube controls or branding. |
+| **Two independent LED screens** | Each LED screen is a real, separate output with its own ON/OFF switch, size and scene: Output 1 can run the program while Output 2 shows a countdown, or each can run its own playlist. |
 | **Two-screen layout** | Switch the stage to a **PREVIEW \| PROGRAM** pair (or any two LED outputs) with one click — each pane has its own source selector and a swap button, exactly like a hardware switcher. |
 | **Media library** | A proper asset manager: search, sort, rename, multi-select delete, size badges and video posters. Click a card to place it, drag it onto the stage, onto a layer row or onto the playlist tab, or press ▶ to play it instantly. |
 | **Preview / program switching** | Separate PVW and PGM buses: click a scene to preview it (thumbnail + full inspection), then **TAKE** it to air with the transition of your choice. Program is always safe. |
@@ -287,6 +289,41 @@ were using.
 <img src="docs/screenshot-dual-screen.png" width="70%" alt="Two-screen layout with preview and program" />
 </div>
 
+### YouTube and web pages on the LED
+
+Add a **Web / YouTube** layer from the quick bar (or the Pro layer menu) and paste a link into
+**Link (YouTube or web page)**:
+
+* `https://www.youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…`, `/live/…` and playlist links are
+  recognised and rewritten to a clean embed URL — muted autoplay, controls and suggestions hidden,
+  looping forever, so the LED never shows a pause screen or a "related videos" wall.
+* Any other address (`https://vnexpress.net`, a dashboard, a Google Slides link, a Grafana board)
+  is shown as a page. **Fit** decides whether it fills the frame or is letterboxed.
+* The layer moves, resizes, fades and keys like any other layer — drag it on the screen to put a
+  video in a corner and keep a text or clock layer over it.
+* In the desktop app the page runs in a real embedded browser view with its own cache, so a login
+  persists between restarts. If you only have limited bandwidth, lower the video quality in the
+  YouTube URL by using the `?v=` form and choosing a small resolution on YouTube first.
+
+<div align="center">
+<img src="docs/screenshot-web-screens.png" width="80%" alt="YouTube layer playing on the LED screen, with two independent LED screens below" />
+</div>
+
+### Two independent LED screens
+
+The **SCREENS** bar under the stage lists every LED output as a card:
+
+* **ON / OFF** — black out just that screen without touching the other one.
+* **Output name, `W × H`** — click the size chip to give each screen its own resolution.
+* **Scene selector** — *Follow program* keeps the screen on air with the program, or pick a specific
+  scene so that screen shows something completely different (Output 1 live, Output 2 countdown,
+  a third screen a sponsor loop).
+* **Add screen** creates another virtual output; each one opens its own fullscreen window that you
+  can drag to any monitor or LED processor.
+
+Everything is saved with the show file, so the two screens come back exactly as you left them.
+
+
 ### Media library
 
 The **Media** tab is where your stills and clips live.
@@ -470,6 +507,8 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
+| **Trình duyệt tích hợp · YouTube trên LED** | Thêm lớp **Web / YouTube**, dán link YouTube bất kỳ (`watch`, `shorts`, `live`, `youtu.be`, playlist) hoặc địa chỉ trang web — phát đầy khung trên LED, tắt tiếng, lặp vô hạn, không nút điều khiển, không logo. |
+| **Hai màn LED độc lập** | Mỗi màn LED là một đầu ra riêng: có công tắc ON/OFF, kích thước và cảnh riêng. Output 1 chạy chương trình trong khi Output 2 chiếu đếm ngược, hoặc mỗi màn chạy playlist của nó. |
 | **Giao diện hai màn hình** | Chuyển khung hình thành cặp **XEM TRƯỚC \| CHƯƠNG TRÌNH** (hoặc hai đầu ra LED bất kỳ) bằng một nút — mỗi bên có ô chọn nguồn riêng và nút đổi chỗ. |
 | **Thư viện ảnh / video** | Quản lý tệp đầy đủ: tìm kiếm, sắp xếp, đổi tên, chọn nhiều để xoá, hiện dung lượng và ảnh đại diện của video. Bấm để đưa vào kịch bản, kéo vào khung hình / vào một lớp / vào tab Playlist, hoặc bấm ▶ để phát ngay. |
 | **Chuyển nguồn xem trước / lên sóng** | Hai bus PVW và PGM: bấm kịch bản để xem trước (có ảnh thu nhỏ), rồi **TAKE** để đưa lên sóng với chuyển cảnh tuỳ chọn. |
@@ -651,6 +690,40 @@ lưu cùng show, mở lại app vẫn giữ đúng bố cục.
 <div align="center">
 <img src="docs/screenshot-dual-screen.png" width="70%" alt="Giao diện hai màn hình xem trước và chương trình" />
 </div>
+
+### YouTube và trang web trên màn LED
+
+Thêm lớp **Web / YouTube** từ thanh nút nhanh (hoặc menu lớp ở giao diện Pro) rồi dán link vào ô
+**Liên kết (YouTube hoặc trang web)**:
+
+* Link `https://www.youtube.com/watch?v=…`, `youtu.be/…`, `/shorts/…`, `/live/…` và link playlist
+  được nhận diện và tự đổi sang địa chỉ nhúng gọn — tự phát, tắt tiếng, ẩn nút điều khiển và danh
+  sách gợi ý, lặp vô hạn, nên màn LED không bao giờ dừng ở màn hình chờ hay hiện "video liên quan".
+* Mọi địa chỉ khác (`https://vnexpress.net`, bảng điều khiển, link Google Slides, Grafana…) hiển thị
+  như một trang web. Mục **Fit** quyết định lấp đầy khung hay để viền đen.
+* Lớp này di chuyển, đổi kích thước, mờ dần, tách nền như mọi lớp khác — kéo trên màn hình để đặt
+  video vào một góc và giữ lớp chữ hoặc đồng hồ nằm trên.
+* Trong app desktop, trang web chạy trong một trình duyệt nhúng thật với bộ nhớ riêng, nên đăng nhập
+  vẫn còn sau khi mở lại app. Nếu mạng yếu, hãy chọn chất lượng thấp hơn trên YouTube trước.
+
+<div align="center">
+<img src="docs/screenshot-web-screens.png" width="80%" alt="Lớp YouTube đang chiếu trên màn LED, bên dưới là hai màn LED độc lập" />
+</div>
+
+### Hai màn LED độc lập
+
+Thanh **MÀN HÌNH** dưới khung hình liệt kê mọi đầu ra LED dưới dạng thẻ:
+
+* **ON / OFF** — tắt riêng một màn, màn còn lại vẫn chạy bình thường.
+* **Tên màn, `W × H`** — bấm vào ô kích thước để đặt độ phân giải riêng cho từng màn.
+* **Ô chọn cảnh** — *Theo chương trình* để màn chạy đúng nội dung đang lên sóng, hoặc chọn một cảnh
+  cụ thể để màn đó chiếu nội dung hoàn toàn khác (Output 1 chiếu live, Output 2 đếm ngược, màn thứ ba
+  chạy vòng quảng cáo).
+* **Thêm màn hình** tạo thêm một đầu ra ảo; mỗi màn mở cửa sổ toàn màn hình riêng, kéo sang bất kỳ
+  monitor hay bộ xử lý LED nào.
+
+Tất cả được lưu trong file show, mở lại app hai màn hiện đúng như cũ.
+
 
 ### Thư viện ảnh / video
 
