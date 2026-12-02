@@ -1,0 +1,264 @@
+#!/usr/bin/env node
+/*
+ * Headless smoke test for the renderer bundles.
+ * Boots the real control surface and the output renderer inside jsdom with a
+ * stub 2D context, then exercises the main interactions.
+ *
+ *   npm run test
+ */
+'use strict';
+const fs = require('fs');
+const path = require('path');
+const { JSDOM } = require('jsdom');
+
+const ROOT = path.join(__dirname, '..');
+const RENDERER = path.join(ROOT, 'src', 'renderer');
+
+let failures = 0;
+const results = [];
+
+function check(name, condition, extra) {
+  if (condition) {
+    results.push(`  ok   ${name}`);
+  } else {
+    failures += 1;
+    results.push(`  FAIL ${name}${extra ? ` -> ${extra}` : ''}`);
+  }
+}
+
+/* --------------------------------------------------------------- canvas stub */
+function makeCtx() {
+  const gradient = { addColorStop() {} };
+  const target = {
+    measureText: (str) => ({ width: String(str).length * 8 }),
+    createLinearGradient: () => gradient,
+    createRadialGradient: () => gradient,
+    createPattern: () => ({}),
+    getImageData: (x, y, w, h) => {
+      const data = new Uint8ClampedArray(Math.max(1, w * h * 4));
+      for (let i = 0; i < data.length; i += 4) {
+        const v = (i / 4) % 7 === 0 ? 255 : 20;
+        data[i] = v;
+        data[i + 1] = v;
+        data[i + 2] = v;
+        data[i + 3] = 255;
+      }
+      return { data, width: w, height: h };
+    }
+  };
+  return new Proxy(target, {
+    get(obj, prop) {
+      if (prop in obj) return obj[prop];
+      return () => {};
+    },
+    set(obj, prop, value) {
+      obj[prop] = value;
+      return true;
+    }
+  });
+}
+
+function patchCanvas(win) {
+  win.HTMLCanvasElement.prototype.getContext = function () {
+    if (!this.__ctx) this.__ctx = makeCtx();
+    return this.__ctx;
+  };
+  win.HTMLMediaElement.prototype.play = function () {
+    return Promise.resolve();
+  };
+}
+
+function stripScripts(html) {
+  return html.replace(/<script\b[^<]*(?:(?!<\/script>)<[^<]*)*<\/script>/gi, '');
+}
+
+function loadWindow(pageFile, { url } = {}) {
+  const html = stripScripts(fs.readFileSync(path.join(RENDERER, pageFile), 'utf8'));
+  const dom = new JSDOM(html, {
+    runScripts: 'dangerously',
+    pretendToBeVisual: true,
+    url: url || `file://${path.join(RENDERER, pageFile)}`
+  });
+  patchCanvas(dom.window);
+  return dom;
+}
+
+function evalFile(win, relPath) {
+  const code = fs.readFileSync(path.join(RENDERER, relPath), 'utf8');
+  win.eval(code);
+}
+
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+
+/* ------------------------------------------------------------------ control */
+async function testControl() {
+  const dom = loadWindow('control.html');
+  const { window } = dom;
+  const errors = [];
+  window.addEventListener('error', (e) => errors.push(e.message));
+
+  evalFile(window, 'js/i18n.js');
+  evalFile(window, 'js/compositor.js');
+  evalFile(window, 'js/scenes.js');
+  try {
+    evalFile(window, 'control.js');
+  } catch (err) {
+    check('control.js evaluates', false, err.message);
+    return dom;
+  }
+  check('control.js evaluates', true);
+
+  await sleep(400);
+
+  const doc = window.document;
+  const sceneItems = doc.querySelectorAll('#sceneList .scene-item');
+  check('scenes rendered', sceneItems.length >= 5, `${sceneItems.length} items`);
+
+  const layerRows = doc.querySelectorAll('#layerList .layer-row');
+  check('layers rendered', layerRows.length >= 1, `${layerRows.length} rows`);
+
+  const outputCards = doc.querySelectorAll('#outputList .output-card');
+  check('default output card created', outputCards.length === 1, `${outputCards.length} cards`);
+
+  const addButtons = doc.querySelectorAll('#addLayerBar button');
+  check('add-layer buttons built', addButtons.length >= 8, `${addButtons.length} buttons`);
+
+  // add a text layer through the real button
+  const before = doc.querySelectorAll('#layerList .layer-row').length;
+  addButtons[0].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(60);
+  const after = doc.querySelectorAll('#layerList .layer-row').length;
+  check('clicking Add layer adds a row', after === before + 1, `${before} -> ${after}`);
+
+  const inspectorFields = doc.querySelectorAll('#inspector [data-key]');
+  check('inspector renders fields', inspectorFields.length >= 4, `${inspectorFields.length} fields`);
+
+  // change text content through the inspector
+  const textArea = doc.querySelector('#inspector textarea[data-key="text"]');
+  if (textArea) {
+    textArea.value = 'SMOKE TEST';
+    textArea.dispatchEvent(new window.Event('input', { bubbles: true }));
+    await sleep(30);
+  }
+  check('text field editable', !!textArea);
+
+  // language switch
+  doc.getElementById('langSwitch').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(120);
+  check('language switches to VI', doc.documentElement.getAttribute('lang') === 'vi');
+  check(
+    'VI strings applied',
+    doc.querySelector('[data-i18n="blackout"]').textContent.trim() === 'Tắt màn hình',
+    doc.querySelector('[data-i18n="blackout"]').textContent
+  );
+
+  // blackout toggle
+  const blackoutBtn = doc.getElementById('btnBlackout');
+  blackoutBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(40);
+  check('blackout toggles', blackoutBtn.classList.contains('active'));
+  blackoutBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+
+  // recall a scene
+  const items = doc.querySelectorAll('#sceneList .scene-item');
+  items[items.length - 1].dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(80);
+  check('scene recall works', items[items.length - 1].classList.contains('active') ||
+    doc.querySelectorAll('#sceneList .scene-item.active').length === 1);
+
+  // output card interactions
+  const preset = doc.querySelector('#outputList select[data-act="preset"]');
+  if (preset) {
+    preset.value = '512x256';
+    preset.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await sleep(60);
+  }
+  const tagText = doc.getElementById('previewTag').textContent;
+  check('content resolution applied', /512\s*×\s*256/.test(tagText), tagText);
+
+  const toggle = doc.querySelector('#outputList [data-act="toggle"]');
+  toggle.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(60);
+  check('output toggles on', !!doc.querySelector('#outputList .output-card.on'));
+
+  // let the animation loop run a few frames
+  await sleep(200);
+  check('preview canvas sized', doc.getElementById('preview').width > 0, `${doc.getElementById('preview').width}px`);
+  check('no runtime errors in control surface', errors.length === 0, errors.join(' | '));
+
+  dom.window.close();
+  return null;
+}
+
+/* ------------------------------------------------------------------- output */
+async function testOutput() {
+  const dom = loadWindow('output.html', { url: 'file:///output.html?screen=out_1' });
+  const { window } = dom;
+  window.eval('window.__frames = 0;');
+
+  const state = {
+    blackout: false,
+    freeze: false,
+    activeSceneId: 's1',
+    scenes: [{
+      id: 's1',
+      name: 'Test',
+      background: '#000',
+      layers: [
+        { id: 'l1', type: 'text', text: 'HELLO', visible: true, opacity: 1, x: 0, y: 0.3, w: 1, h: 0.3, fontSize: 0.5, color: '#fff' },
+        { id: 'l2', type: 'matrix', text: 'LED', visible: true, opacity: 1, x: 0, y: 0.6, w: 1, h: 0.3, cols: 32, rows: 8 },
+        { id: 'l3', type: 'clock', visible: true, opacity: 1, x: 0, y: 0, w: 1, h: 0.2 },
+        { id: 'l4', type: 'pattern', kind: 'bars', visible: true, opacity: 1, x: 0, y: 0, w: 1, h: 0.1 }
+      ]
+    }],
+    screens: [{
+      id: 'out_1',
+      name: 'Wall A',
+      enabled: true,
+      contentW: 1280,
+      contentH: 720,
+      scaling: 'fit',
+      sceneMode: 'program',
+      brightness: 0.8,
+      network: { enabled: false }
+    }]
+  };
+
+  window.lw = {
+    getState: () => Promise.resolve(state),
+    onState: () => {},
+    onDisplays: () => {},
+    onRole: () => {},
+    setFullscreen: () => {},
+    netFrame: () => {}
+  };
+
+  evalFile(window, 'js/compositor.js');
+  try {
+    evalFile(window, 'output.js');
+  } catch (err) {
+    check('output.js evaluates', false, err.message);
+    return dom;
+  }
+  check('output.js evaluates', true);
+
+  await sleep(350);
+  const canvas = window.document.getElementById('stage');
+  check('output canvas uses content resolution', canvas.width === 1280 && canvas.height === 720, `${canvas.width}x${canvas.height}`);
+  check('output canvas is laid out', !!canvas.style.width && canvas.style.width !== '0px', canvas.style.width);
+
+  dom.window.close();
+  return null;
+}
+
+(async function main() {
+  console.log('LumenWall smoke test\n');
+  await testControl();
+  await testOutput();
+  console.log(results.join('\n'));
+  console.log(`\n${results.length - failures}/${results.length} checks passed`);
+  if (failures) {
+    console.error(`${failures} check(s) failed`);
+    process.exit(1);
+  }
+})();

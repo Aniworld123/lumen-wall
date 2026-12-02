@@ -1,0 +1,281 @@
+/*
+ * LumenWall - main process
+ * Owns the control window, the fullscreen output windows (one per LED screen),
+ * state persistence and the network pixel sender.
+ */
+'use strict';
+const path = require('path');
+const {
+  app,
+  BrowserWindow,
+  ipcMain,
+  screen,
+  shell,
+  Menu,
+  powerSaveBlocker
+} = require('electron');
+const store = require('./store');
+const { NetworkOutput } = require('./net-output');
+
+const isDev = process.argv.includes('--dev');
+const RENDERER = path.join(__dirname, '..', 'renderer');
+
+let controlWindow = null;
+let lastState = null;
+const outputWindows = new Map(); // screenId -> BrowserWindow
+const net = new NetworkOutput();
+let blocker = null;
+
+app.disableHardwareAcceleration && process.env.LW_DISABLE_GPU === '1' && app.disableHardwareAcceleration();
+
+/* -------------------------------------------------------------------- *
+ * Windows
+ * -------------------------------------------------------------------- */
+function createControlWindow() {
+  controlWindow = new BrowserWindow({
+    width: 1480,
+    height: 920,
+    minWidth: 1080,
+    minHeight: 680,
+    backgroundColor: '#fff7f0',
+    title: 'LumenWall',
+    icon: path.join(__dirname, '..', '..', 'build', 'icon.png'),
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false
+    }
+  });
+
+  controlWindow.loadFile(path.join(RENDERER, 'control.html'));
+  controlWindow.on('closed', () => {
+    controlWindow = null;
+    closeAllOutputs();
+    app.quit();
+  });
+  if (isDev) controlWindow.webContents.openDevTools({ mode: 'detach' });
+}
+
+function displayById(id) {
+  if (id == null) return null;
+  const displays = screen.getAllDisplays();
+  return displays.find((d) => d.id === id) || null;
+}
+
+function ensureOutputWindow(screenState) {
+  const existing = outputWindows.get(screenState.id);
+  if (existing && !existing.isDestroyed()) return existing;
+
+  const display = displayById(screenState.displayId) || screen.getPrimaryDisplay();
+  const manyDisplays = screen.getAllDisplays().length > 1;
+  const bounds = manyDisplays
+    ? { x: display.bounds.x, y: display.bounds.y, width: display.bounds.width, height: display.bounds.height }
+    : { x: display.workArea.x + 60, y: display.workArea.y + 60, width: 1120, height: 630 };
+
+  const win = new BrowserWindow({
+    ...bounds,
+    frame: !manyDisplays,
+    backgroundColor: '#000000',
+    title: `LumenWall Output - ${screenState.name || screenState.id}`,
+    show: false,
+    fullscreenable: true,
+    autoHideMenuBar: true,
+    webPreferences: {
+      preload: path.join(__dirname, 'preload.js'),
+      contextIsolation: true,
+      nodeIntegration: false,
+      backgroundThrottling: false,
+      offscreen: false
+    }
+  });
+
+  win.setMenuBarVisibility(false);
+  win.loadFile(path.join(RENDERER, 'output.html'), { query: { screen: screenState.id } });
+  win.once('ready-to-show', () => {
+    win.show();
+    if (manyDisplays) {
+      try {
+        win.setFullScreen(true);
+      } catch (e) {
+        /* some window managers refuse, window mode still works */
+      }
+    }
+  });
+  win.on('closed', () => outputWindows.delete(screenState.id));
+  win.webContents.on('did-finish-load', () => {
+    win.webContents.send('state:push', lastState);
+  });
+  outputWindows.set(screenState.id, win);
+  return win;
+}
+
+function closeAllOutputs() {
+  outputWindows.forEach((win) => {
+    if (win && !win.isDestroyed()) win.destroy();
+  });
+  outputWindows.clear();
+}
+
+function syncOutputs(state, { onlyOpen = false } = {}) {
+  if (!state || !Array.isArray(state.screens)) return;
+  const wanted = new Set();
+  state.screens.forEach((s) => {
+    if (!s.enabled) return;
+    wanted.add(s.id);
+    ensureOutputWindow(s);
+  });
+  outputWindows.forEach((win, id) => {
+    if (!wanted.has(id)) {
+      if (win && !win.isDestroyed()) win.destroy();
+      outputWindows.delete(id);
+    }
+  });
+  if (onlyOpen) return;
+
+  // keep the machine awake while a wall is live
+  const live = wanted.size > 0;
+  if (live && (!blocker || !powerSaveBlocker.isStarted(blocker))) {
+    blocker = powerSaveBlocker.start('prevent-display-sleep');
+  } else if (!live && blocker && powerSaveBlocker.isStarted(blocker)) {
+    powerSaveBlocker.stop(blocker);
+    blocker = null;
+  }
+}
+
+function broadcastDisplays() {
+  const displays = screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    label: d.label || `Display ${i + 1}`,
+    bounds: d.bounds,
+    workArea: d.workArea,
+    scaleFactor: d.scaleFactor,
+    rotation: d.rotation,
+    primary: d.id === screen.getPrimaryDisplay().id,
+    internal: d.internal || false,
+    size: `${d.size.width}×${d.size.height}`
+  }));
+  if (controlWindow && !controlWindow.isDestroyed()) {
+    controlWindow.webContents.send('displays:push', displays);
+  }
+  // re-place output windows if a display was unplugged
+  if (lastState) syncOutputs(lastState, { onlyOpen: true });
+  return displays;
+}
+
+/* -------------------------------------------------------------------- *
+ * IPC
+ * -------------------------------------------------------------------- */
+ipcMain.handle('state:get', () => lastState);
+ipcMain.handle('state:save', (_e, state) => {
+  lastState = state;
+  store.write(state);
+  syncOutputs(state);
+  outputWindows.forEach((win) => {
+    if (win && !win.isDestroyed()) win.webContents.send('state:push', state);
+  });
+  return true;
+});
+ipcMain.handle('displays:get', () =>
+  screen.getAllDisplays().map((d, i) => ({
+    id: d.id,
+    label: d.label || `Display ${i + 1}`,
+    bounds: d.bounds,
+    workArea: d.workArea,
+    scaleFactor: d.scaleFactor,
+    rotation: d.rotation,
+    primary: d.id === screen.getPrimaryDisplay().id,
+    internal: d.internal || false,
+    size: `${d.size.width}×${d.size.height}`
+  }))
+);
+ipcMain.handle('app:info', () => ({
+  version: app.getVersion(),
+  name: app.getName(),
+  platform: process.platform,
+  electron: process.versions.electron,
+  statePath: store.location()
+}));
+
+ipcMain.handle('media:url', (_e, filePath) => {
+  if (typeof filePath !== 'string' || !filePath) return '';
+  try {
+    return require('url').pathToFileURL(filePath).href;
+  } catch (err) {
+    return '';
+  }
+});
+
+ipcMain.on('output:identify', (_e, screenId) => {
+  const win = outputWindows.get(screenId);
+  if (win && !win.isDestroyed()) win.webContents.send('identify', screenId);
+});
+ipcMain.on('output:open', (_e, screenId) => {
+  if (!lastState) return;
+  const s = (lastState.screens || []).find((x) => x.id === screenId);
+  if (s) ensureOutputWindow(s);
+});
+ipcMain.on('output:close', (_e, screenId) => {
+  const win = outputWindows.get(screenId);
+  if (win && !win.isDestroyed()) win.destroy();
+  outputWindows.delete(screenId);
+});
+ipcMain.on('output:fullscreen', (_e, { screenId, value }) => {
+  const win = outputWindows.get(screenId);
+  if (win && !win.isDestroyed()) win.setFullScreen(!!value);
+});
+ipcMain.on('net:frame', (_e, payload) => {
+  if (!payload) return;
+  net.sendFrame(payload);
+});
+ipcMain.on('shell:open', (_e, url) => {
+  if (typeof url === 'string' && /^https?:\/\//.test(url)) shell.openExternal(url);
+});
+
+/* -------------------------------------------------------------------- *
+ * App lifecycle
+ * -------------------------------------------------------------------- */
+app.whenReady().then(() => {
+  Menu.setApplicationMenu(
+    app.isPackaged
+      ? null
+      : Menu.buildFromTemplate([
+          {
+            label: 'View',
+            submenu: [
+              { role: 'reload' },
+              { role: 'forceReload' },
+              { role: 'toggleDevTools' },
+              { type: 'separator' },
+              { role: 'togglefullscreen' }
+            ]
+          }
+        ])
+  );
+
+  lastState = store.read();
+  createControlWindow();
+
+  screen.on('display-added', broadcastDisplays);
+  screen.on('display-removed', broadcastDisplays);
+  screen.on('display-metrics-changed', broadcastDisplays);
+
+  app.on('activate', () => {
+    if (BrowserWindow.getAllWindows().length === 0) createControlWindow();
+  });
+});
+
+app.on('window-all-closed', () => {
+  store.flush();
+  if (process.platform !== 'darwin') app.quit();
+});
+
+app.on('before-quit', () => {
+  store.flush();
+  if (blocker && powerSaveBlocker.isStarted(blocker)) powerSaveBlocker.stop(blocker);
+});
+
+process.on('uncaughtException', (err) => {
+  console.error('[main] uncaught', err);
+});

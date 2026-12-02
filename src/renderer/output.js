@@ -1,0 +1,186 @@
+/*
+ * LumenWall - output renderer
+ * One window per LED screen. Renders the assigned scene at the configured
+ * content resolution and, when enabled, samples frames for network streaming.
+ */
+(function () {
+  'use strict';
+
+  const params = new URLSearchParams(location.search);
+  const screenId = params.get('screen');
+
+  const viewport = document.getElementById('viewport');
+  const canvas = document.getElementById('stage');
+  const identifyEl = document.getElementById('identify');
+  const identifyLabel = document.getElementById('identifyLabel');
+  const badge = document.getElementById('badge');
+
+  const comp = new window.LW.Compositor(canvas);
+  let state = null;
+  let screen = null;
+  let netTimer = null;
+  let sampler = null;
+  let samplerCtx = null;
+
+  function findScreen(s) {
+    if (!s) return null;
+    return (s.screens || []).find((x) => x.id === screenId) || null;
+  }
+
+  function resolveScene(s) {
+    if (!s || !state) return null;
+    if (s.sceneMode === 'scene' && s.sceneId) {
+      return (state.scenes || []).find((sc) => sc.id === s.sceneId) || null;
+    }
+    return (state.scenes || []).find((sc) => sc.id === state.activeSceneId) || (state.scenes || [])[0] || null;
+  }
+
+  function applyState(next, { force = false } = {}) {
+    if (!next) return;
+    const previousScene = screen ? resolveScene(screen) : null;
+    state = next;
+    const found = findScreen(state);
+    if (!found) {
+      // screen was removed: show a soft standby screen instead of a hard crash
+      comp.setScene(null);
+      return;
+    }
+    screen = found;
+
+    const scene = resolveScene(screen);
+    if (scene && scene !== previousScene) window.LW.resetRuntime(scene);
+    comp.setScene(scene);
+    comp.setOptions({
+      blackout: !!state.blackout,
+      freeze: !!state.freeze,
+      brightness: screen.brightness == null ? 1 : screen.brightness
+    });
+
+    const cw = Math.max(8, Math.round(screen.contentW || 1920));
+    const ch = Math.max(8, Math.round(screen.contentH || 1080));
+    comp.resize(cw, ch);
+
+    layout(cw, ch, screen.scaling || 'fit');
+    setupNetwork();
+    updateBadge();
+  }
+
+  function layout(cw, ch, scaling) {
+    // before the window is shown clientWidth can still be 0, so fall back to
+    // the window size and finally to the content size to avoid a 0px wall
+    const vw = viewport.clientWidth || window.innerWidth || cw;
+    const vh = viewport.clientHeight || window.innerHeight || ch;
+    let scale;
+    if (scaling === 'stretch') {
+      canvas.style.width = '100%';
+      canvas.style.height = '100%';
+      canvas.classList.remove('crisp');
+      return;
+    }
+    if (scaling === 'pixel') {
+      scale = Math.max(1, Math.floor(Math.min(vw / cw, vh / ch)));
+      canvas.classList.add('crisp');
+    } else if (scaling === 'cover') {
+      scale = Math.max(vw / cw, vh / ch);
+      canvas.classList.remove('crisp');
+    } else {
+      scale = Math.min(vw / cw, vh / ch);
+      canvas.classList.remove('crisp');
+    }
+    canvas.style.width = `${Math.round(cw * scale)}px`;
+    canvas.style.height = `${Math.round(ch * scale)}px`;
+  }
+
+  function updateBadge() {
+    if (!screen) return;
+    const net = screen.network || {};
+    if (net.enabled) {
+      badge.textContent = `${screen.name || 'Output'}  ·  ${net.protocol.toUpperCase()} → ${net.host}:${net.port}  ·  ${net.width}×${net.height}`;
+      badge.classList.remove('hidden');
+    } else {
+      badge.classList.add('hidden');
+    }
+  }
+
+  function setupNetwork() {
+    const net = (screen && screen.network) || {};
+    const shouldRun = !!(net.enabled && net.host && window.lw && window.lw.netFrame);
+    if (!shouldRun) {
+      if (netTimer) clearInterval(netTimer);
+      netTimer = null;
+      return;
+    }
+    const fps = Math.min(60, Math.max(1, net.fps || 20));
+    if (netTimer && netTimer._fps === fps && netTimer._size === `${net.width}x${net.height}`) return;
+    if (netTimer) clearInterval(netTimer);
+
+    const w = Math.max(8, Math.round(net.width || 128));
+    const h = Math.max(8, Math.round(net.height || 64));
+    if (!sampler) {
+      sampler = document.createElement('canvas');
+      samplerCtx = sampler.getContext('2d', { willReadFrequently: true });
+    }
+    sampler.width = w;
+    sampler.height = h;
+
+    netTimer = setInterval(() => {
+      if (!screen || !((screen.network || {}).enabled)) return;
+      try {
+        samplerCtx.drawImage(canvas, 0, 0, w, h);
+        const image = samplerCtx.getImageData(0, 0, w, h).data;
+        const rgb = new Uint8Array(w * h * 3);
+        for (let i = 0, j = 0; i < image.length; i += 4, j += 3) {
+          rgb[j] = image[i];
+          rgb[j + 1] = image[i + 1];
+          rgb[j + 2] = image[i + 2];
+        }
+        window.lw.netFrame({
+          protocol: screen.network.protocol || 'ddp',
+          host: screen.network.host,
+          port: screen.network.port,
+          universe: screen.network.universe || 0,
+          width: w,
+          height: h,
+          data: rgb
+        });
+      } catch (err) {
+        /* sampling is best effort */
+      }
+    }, 1000 / fps);
+    netTimer._fps = fps;
+    netTimer._size = `${w}x${h}`;
+  }
+
+  function showIdentify() {
+    identifyLabel.textContent = screen ? (screen.name || 'Output') : 'Output';
+    identifyEl.classList.remove('hidden');
+    setTimeout(() => identifyEl.classList.add('hidden'), 2200);
+  }
+
+  viewport.addEventListener('dblclick', () => {
+    if (window.lw) window.lw.setFullscreen(screenId, true);
+  });
+
+  window.addEventListener('resize', () => {
+    if (screen) layout(screen.contentW || 1920, screen.contentH || 1080, screen.scaling || 'fit');
+  });
+
+  window.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && window.lw) window.lw.setFullscreen(screenId, false);
+    if (e.key.toLowerCase() === 'i') showIdentify();
+  });
+
+  if (window.lw) {
+    window.lw.onState((next) => applyState(next));
+    window.lw.onRole(() => {});
+    window.lw.onDisplays(() => {
+      if (state) applyState(state);
+    });
+    window.lw.getState().then((initial) => {
+      applyState(initial);
+      comp.start();
+    });
+  } else {
+    comp.start();
+  }
+})();

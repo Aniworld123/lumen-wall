@@ -1,0 +1,1130 @@
+/*
+ * LumenWall - control surface logic
+ * Owns the app state, renders the operator UI and pushes changes to output windows.
+ */
+(function () {
+  'use strict';
+
+  const LW = window.LW;
+  const i18n = LW.i18n;
+  const bridge = window.lw || null;
+  const LS_KEY = 'lumenwall.state.v1';
+
+  const CONTENT_PRESETS = [
+    '1920x1080', '1280x720', '3840x2160', '1366x768',
+    '1024x512', '768x384', '512x256', '256x128', '128x64', 'custom'
+  ];
+
+  const TYPE_ICON = {
+    text: 'i-text', image: 'i-image', video: 'i-video', clock: 'i-clock',
+    countdown: 'i-countdown', solid: 'i-solid', gradient: 'i-gradient',
+    matrix: 'i-matrix', pattern: 'i-pattern'
+  };
+  const TYPE_LABEL = {
+    text: 'layerText', image: 'layerImage', video: 'layerVideo', clock: 'layerClock',
+    countdown: 'layerCountdown', solid: 'layerSolid', gradient: 'layerGradient',
+    matrix: 'layerMatrix', pattern: 'layerPattern'
+  };
+
+  const $ = (sel, root) => (root || document).querySelector(sel);
+  const t = (key, vars) => i18n.t(key, vars);
+  const uid = (p) => LW.scenes.uid(p);
+
+  let state = null;
+  let displays = [];
+  let selectedLayerId = null;
+  let selectedOutputId = null;
+  let previewComp = null;
+  let saveTimer = null;
+  let statusTimer = null;
+
+  /* ------------------------------------------------------------------ *
+   * Boot
+   * ------------------------------------------------------------------ */
+  async function boot() {
+    let loaded = null;
+    if (bridge) {
+      try {
+        loaded = await bridge.getState();
+      } catch (e) {
+        loaded = null;
+      }
+    } else {
+      try {
+        loaded = JSON.parse(localStorage.getItem(LS_KEY) || 'null');
+      } catch (e) {
+        loaded = null;
+      }
+    }
+    state = normalize(loaded);
+    i18n.setLang(state.lang || 'en');
+    document.body.dataset.theme = state.theme || 'light';
+
+    previewComp = new LW.Compositor($('#preview'));
+    previewComp.start();
+
+    await refreshDisplays();
+    ensureFirstOutput();
+    bindChrome();
+    bindOutputs();
+    bindScenes();
+    bindLayers();
+    bindInspector();
+    bindKeyboard();
+
+    selectedLayerId = (currentScene().layers[0] || {}).id || null;
+    renderAll();
+    syncPreview(true);
+    applyLangLabel();
+
+    setInterval(() => {
+      const tag = $('#fpsTag');
+      if (tag) tag.textContent = `${previewComp.fps} ${t('fps')}`;
+    }, 600);
+
+    document.addEventListener('lw:lang', () => {
+      renderAll();
+      applyLangLabel();
+    });
+
+    if (bridge) {
+      bridge.onDisplays(async (list) => {
+        displays = list || [];
+        renderOutputs();
+        renderStatus();
+      });
+    }
+
+    window.addEventListener('resize', positionGuides);
+    if (typeof ResizeObserver === 'function') {
+      new ResizeObserver(positionGuides).observe($('#previewWrap'));
+    }
+
+    setStatus(t('saved'), 'ok');
+  }
+
+  function normalize(loaded) {
+    let st = loaded;
+    if (!st || !Array.isArray(st.scenes) || st.scenes.length === 0) {
+      st = LW.scenes.defaultState();
+    }
+    st.lang = st.lang === 'vi' ? 'vi' : 'en';
+    st.theme = st.theme === 'dark' ? 'dark' : 'light';
+    st.scenes = st.scenes.map((sc, i) => {
+      sc.id = sc.id || uid('scene');
+      sc.name = sc.name || `Scene ${i + 1}`;
+      sc.background = sc.background || '#000000';
+      sc.layers = (sc.layers || []).map((l) => Object.assign({ x: 0, y: 0, w: 1, h: 1, opacity: 1, visible: true }, l, { id: l.id || uid('layer') }));
+      return sc;
+    });
+    if (!st.scenes.find((s) => s.id === st.activeSceneId)) st.activeSceneId = st.scenes[0].id;
+    st.screens = Array.isArray(st.screens) ? st.screens : [];
+    st.screens = st.screens.map((s) => Object.assign({
+      enabled: false,
+      contentW: 1920,
+      contentH: 1080,
+      scaling: 'fit',
+      sceneMode: 'program',
+      brightness: 1,
+      network: { enabled: false, protocol: 'ddp', host: '192.168.1.100', port: 4048, width: 128, height: 64, fps: 20, universe: 0 }
+    }, s, { network: Object.assign({ enabled: false, protocol: 'ddp', host: '192.168.1.100', port: 4048, width: 128, height: 64, fps: 20, universe: 0 }, s.network || {}) }));
+    return st;
+  }
+
+  async function refreshDisplays() {
+    if (!bridge) {
+      displays = [{ id: 1, label: 'Display 1 (preview)', primary: true, size: '1920×1080', bounds: {} }];
+      return;
+    }
+    try {
+      displays = await bridge.getDisplays();
+    } catch (e) {
+      displays = [];
+    }
+  }
+
+  function ensureFirstOutput() {
+    if (state.screens.length || !displays.length) return;
+    const target = displays.find((d) => !d.primary) || displays[0];
+    state.screens.push(makeScreen(target));
+    persist();
+  }
+
+  function makeScreen(display) {
+    const n = state ? state.screens.length + 1 : 1;
+    return {
+      id: uid('out'),
+      name: `Output ${n}`,
+      displayId: display ? display.id : (displays[0] || {}).id,
+      enabled: false,
+      contentW: 1920,
+      contentH: 1080,
+      scaling: 'fit',
+      sceneMode: 'program',
+      sceneId: null,
+      brightness: 1,
+      network: { enabled: false, protocol: 'ddp', host: '192.168.1.100', port: 4048, width: 128, height: 64, fps: 20, universe: 0 }
+    };
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Persistence
+   * ------------------------------------------------------------------ */
+  function persist() {
+    if (saveTimer) clearTimeout(saveTimer);
+    saveTimer = setTimeout(() => {
+      const plain = JSON.parse(JSON.stringify(state));
+      try {
+        if (bridge) bridge.saveState(plain);
+        else localStorage.setItem(LS_KEY, JSON.stringify(plain));
+        setStatus(t('saved'), 'ok');
+      } catch (err) {
+        setStatus('Save failed', 'warn');
+      }
+    }, 180);
+  }
+
+  function setStatus(text, kind) {
+    const el = $('#statusText');
+    const dot = $('.status-item .dot');
+    if (el) el.textContent = text;
+    if (dot) dot.className = `dot ${kind === 'warn' ? 'warn' : 'ok'}`;
+    if (statusTimer) clearTimeout(statusTimer);
+    statusTimer = setTimeout(() => {
+      if (el) el.textContent = t('saved');
+    }, 2600);
+  }
+
+  function toast(msg) {
+    let el = $('.toast');
+    if (!el) {
+      el = document.createElement('div');
+      el.className = 'toast';
+      document.body.appendChild(el);
+    }
+    el.textContent = msg;
+    el.classList.add('show');
+    clearTimeout(el._t);
+    el._t = setTimeout(() => el.classList.remove('show'), 2000);
+  }
+
+  /* ------------------------------------------------------------------ *
+   * State helpers
+   * ------------------------------------------------------------------ */
+  const currentScene = () => state.scenes.find((s) => s.id === state.activeSceneId) || state.scenes[0];
+  const selectedLayer = () => {
+    const sc = currentScene();
+    return sc ? sc.layers.find((l) => l.id === selectedLayerId) : null;
+  };
+  const programScreen = () => state.screens.find((s) => s.id === selectedOutputId) || state.screens[0] || null;
+
+  function syncPreview(force) {
+    if (!previewComp) return;
+    const scene = currentScene();
+    if (force || previewComp.scene !== scene) {
+      LW.resetRuntime(scene);
+      previewComp.setScene(scene);
+    }
+    previewComp.setOptions({
+      blackout: !!state.blackout,
+      freeze: !!state.freeze,
+      brightness: 1
+    });
+    const screen = programScreen();
+    const cw = (screen && screen.contentW) || 1920;
+    const ch = (screen && screen.contentH) || 1080;
+    const maxW = 1280;
+    const scale = Math.min(1, maxW / cw);
+    previewComp.resize(Math.round(cw * scale), Math.round(ch * scale));
+    const tag = $('#previewTag');
+    if (tag) tag.textContent = `${cw} × ${ch}`;
+    requestAnimationFrame(positionGuides);
+  }
+
+  /** keep the safe-area guides glued to the live preview canvas */
+  function positionGuides() {
+    const wrap = $('#previewWrap');
+    const canvas = $('#preview');
+    const g = $('#guides');
+    if (!wrap || !canvas || !g) return;
+    const wr = wrap.getBoundingClientRect();
+    const cr = canvas.getBoundingClientRect();
+    if (!cr.width || !cr.height) return;
+    g.style.left = `${cr.left - wr.left}px`;
+    g.style.top = `${cr.top - wr.top}px`;
+    g.style.width = `${cr.width}px`;
+    g.style.height = `${cr.height}px`;
+  }
+
+  /* ------------------------------------------------------------------ *
+   * Rendering
+   * ------------------------------------------------------------------ */
+  function renderAll() {
+    renderOutputs();
+    renderScenes();
+    renderLayers();
+    renderInspector();
+    renderHeader();
+    renderStatus();
+    syncPreview(false);
+    setGuidesVisible(true);
+  }
+
+  function renderHeader() {
+    const sc = currentScene();
+    $('#programName').textContent = sc ? sc.name : '—';
+    $('#btnBlackout').classList.toggle('active', !!state.blackout);
+    $('#btnFreeze').classList.toggle('active', !!state.freeze);
+    $('#programChip').style.opacity = state.blackout ? 0.5 : 1;
+  }
+
+  function renderStatus() {
+    const dc = $('#displayCount');
+    if (dc) dc.textContent = t('displaysFound', { n: displays.length });
+  }
+
+  function setGuidesVisible(v) {
+    const g = $('#guides');
+    if (g) g.classList.toggle('on', !!v && state.settings.showGuides !== false);
+  }
+
+  /* ---------------------------------------------------------------- outputs */
+  function renderOutputs() {
+    const list = $('#outputList');
+    if (!list) return;
+    if (!state.screens.length) {
+      list.innerHTML = `<div class="empty-state" data-i18n="noOutputs">${t('noOutputs')}</div>`;
+    } else {
+      list.innerHTML = state.screens.map((s) => outputCard(s)).join('');
+    }
+    const presetKey = `${programScreen() ? programScreen().contentW : 0}x${programScreen() ? programScreen().contentH : 0}`;
+    const hint = $('#displayHint');
+    if (hint) {
+      hint.textContent = displays.length > 1 ? '' : t('singleDisplay');
+      hint.style.display = displays.length > 1 ? 'none' : 'block';
+    }
+    void presetKey;
+  }
+
+  function outputCard(s) {
+    const on = !!s.enabled;
+    const selected = s.id === selectedOutputId;
+    const preset = CONTENT_PRESETS.includes(`${s.contentW}x${s.contentH}`) ? `${s.contentW}x${s.contentH}` : 'custom';
+    const displayOpts = displays.map((d) => {
+      const label = `${d.label} · ${d.size}${d.primary ? ' ★' : ''}`;
+      return `<option value="${d.id}" ${d.id === s.displayId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+    }).join('');
+    const sceneOpts = [`<option value="" ${s.sceneMode === 'program' ? 'selected' : ''}>${t('followProgram')}</option>`]
+      .concat(state.scenes.map((sc) => `<option value="${sc.id}" ${s.sceneMode === 'scene' && s.sceneId === sc.id ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`))
+      .join('');
+    const net = s.network || {};
+    return `
+      <div class="output-card ${on ? 'on' : ''} ${selected ? 'selected' : ''}" data-output="${s.id}">
+        <div class="oc-head">
+          <span class="dot"></span>
+          <input class="oc-name" data-act="name" value="${escapeHtml(s.name)}" spellcheck="false" />
+          <button class="btn mini ${on ? 'primary' : 'ghost'}" data-act="toggle">${on ? 'ON' : 'OFF'}</button>
+        </div>
+        <div class="row"><label>${t('display')}</label>
+          <select data-act="display">${displayOpts}</select>
+        </div>
+        <div class="row"><label>${t('content')}</label>
+          <select data-act="preset">
+            ${CONTENT_PRESETS.map((p) => `<option value="${p}" ${p === preset ? 'selected' : ''}>${p === 'custom' ? t('custom') : p.replace('x', ' × ')}</option>`).join('')}
+          </select>
+        </div>
+        ${preset === 'custom' ? `
+        <div class="row"><label>W / H</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" data-act="cw" value="${s.contentW}" min="8" max="16384" />
+            <input type="number" data-act="ch" value="${s.contentH}" min="8" max="8192" />
+          </div>
+        </div>` : ''}
+        <div class="row"><label>${t('scaling')}</label>
+          <select data-act="scaling">
+            <option value="fit" ${s.scaling === 'fit' ? 'selected' : ''}>${t('fit')}</option>
+            <option value="fill" ${s.scaling === 'fill' || s.scaling === 'cover' ? 'selected' : ''}>${t('fill')}</option>
+            <option value="stretch" ${s.scaling === 'stretch' ? 'selected' : ''}>${t('stretch')}</option>
+            <option value="pixel" ${s.scaling === 'pixel' ? 'selected' : ''}>${t('pixelPerfect')}</option>
+          </select>
+        </div>
+        <div class="row"><label>${t('scene')}</label>
+          <select data-act="scene">${sceneOpts}</select>
+        </div>
+        <div class="row"><label>${t('brightness')}</label>
+          <input type="range" data-act="brightness" min="0" max="1" step="0.01" value="${s.brightness}" />
+        </div>
+        <div class="oc-actions">
+          <button class="btn mini" data-act="identify"><svg class="ico"><use href="#i-target"/></svg>${t('identify')}</button>
+          <button class="btn mini" data-act="net"><svg class="ico"><use href="#i-globe"/></svg>${t('networkOutput')}</button>
+        </div>
+        <div class="net-panel" data-net="${s.id}" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--orange-200)">
+          <label class="check"><input type="checkbox" data-net-act="enabled" ${net.enabled ? 'checked' : ''}/><span>${t('netEnable')}</span></label>
+          <div class="row"><label>${t('protocol')}</label>
+            <select data-net-act="protocol">
+              <option value="ddp" ${net.protocol === 'ddp' ? 'selected' : ''}>DDP</option>
+              <option value="artnet" ${net.protocol === 'artnet' ? 'selected' : ''}>Art-Net</option>
+            </select>
+          </div>
+          <div class="row"><label>${t('host')}</label><input type="text" data-net-act="host" value="${escapeHtml(net.host || '')}" /></div>
+          <div class="row"><label>${t('port')}</label><input type="number" data-net-act="port" value="${net.port || 4048}" /></div>
+          <div class="row"><label>${t('netSize')}</label>
+            <div style="display:flex;gap:6px">
+              <input type="number" data-net-act="width" value="${net.width}" min="8" max="1024" />
+              <input type="number" data-net-act="height" value="${net.height}" min="8" max="1024" />
+            </div>
+          </div>
+          <div class="row"><label>${t('netFps')}</label><input type="number" data-net-act="fps" value="${net.fps}" min="1" max="60" /></div>
+          <p class="hint">${t('netHint')}</p>
+        </div>
+      </div>`;
+  }
+
+  function bindOutputs() {
+    const list = $('#outputList');
+    list.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-output]');
+      if (!card) return;
+      const s = state.screens.find((x) => x.id === card.dataset.output);
+      if (!s) return;
+      const act = (e.target.closest('[data-act]') || {}).dataset;
+      selectedOutputId = s.id;
+      if (!act || !act.act) {
+        renderOutputs();
+        syncPreview(false);
+        return;
+      }
+      if (act.act === 'toggle') {
+        s.enabled = !s.enabled;
+        persist();
+        renderOutputs();
+        toast(`${s.name} ${s.enabled ? 'ON' : 'OFF'}`);
+      } else if (act.act === 'identify') {
+        if (bridge) bridge.identify(s.id);
+        toast(`${t('identify')}: ${s.name}`);
+      } else if (act.act === 'net') {
+        const panel = card.querySelector('[data-net]');
+        const visible = panel.style.display !== 'none';
+        panel.style.display = visible ? 'none' : 'block';
+      } else {
+        selectedOutputId = s.id;
+        renderOutputs();
+        syncPreview(false);
+      }
+    });
+
+    list.addEventListener('change', (e) => {
+      const card = e.target.closest('[data-output]');
+      if (!card) return;
+      const s = state.screens.find((x) => x.id === card.dataset.output);
+      if (!s) return;
+      const act = e.target.dataset.act;
+      const netAct = e.target.dataset.netAct;
+      const val = e.target.value;
+      if (netAct) {
+        s.network = s.network || {};
+        if (netAct === 'enabled') s.network.enabled = e.target.checked;
+        else if (['port', 'width', 'height', 'fps'].includes(netAct)) s.network[netAct] = Number(val);
+        else s.network[netAct] = val;
+        if (netAct === 'protocol') s.network.port = val === 'artnet' ? 6454 : 4048;
+        persist();
+        renderOutputs();
+        return;
+      }
+      if (act === 'display') s.displayId = Number(val) || val;
+      else if (act === 'preset') {
+        if (val === 'custom') { /* keep current size, reveal inputs */ }
+        else {
+          const [w, h] = val.split('x').map(Number);
+          s.contentW = w;
+          s.contentH = h;
+        }
+      } else if (act === 'cw') s.contentW = Math.max(8, Number(val) || 8);
+      else if (act === 'ch') s.contentH = Math.max(8, Number(val) || 8);
+      else if (act === 'scaling') s.scaling = val;
+      else if (act === 'scene') {
+        if (val === '') { s.sceneMode = 'program'; s.sceneId = null; }
+        else { s.sceneMode = 'scene'; s.sceneId = val; }
+      }
+      persist();
+      renderOutputs();
+      syncPreview(false);
+    });
+
+    list.addEventListener('input', (e) => {
+      const card = e.target.closest('[data-output]');
+      if (!card) return;
+      const s = state.screens.find((x) => x.id === card.dataset.output);
+      if (!s) return;
+      const act = e.target.dataset.act;
+      if (act === 'name') {
+        s.name = e.target.value;
+        persist();
+      } else if (act === 'brightness') {
+        s.brightness = Number(e.target.value);
+        persist();
+      }
+    });
+  }
+
+  /* ----------------------------------------------------------------- scenes */
+  function renderScenes() {
+    const list = $('#sceneList');
+    if (!list) return;
+    list.innerHTML = state.scenes.map((sc, i) => `
+      <div class="scene-item ${sc.id === state.activeSceneId ? 'active' : ''}" data-scene="${sc.id}">
+        <span class="sc-index">${i + 1}</span>
+        <div class="sc-meta">
+          <div class="sc-name">${escapeHtml(sc.name)}</div>
+          <div class="sc-sub">${sc.layers.length} ${t('layers').toLowerCase()}</div>
+        </div>
+        <div class="sc-actions">
+          <button data-sc-act="program" title="${t('assignProgram')}"><svg class="ico"><use href="#i-target"/></svg></button>
+          <button data-sc-act="dup" title="${t('duplicateScene')}"><svg class="ico"><use href="#i-copy"/></svg></button>
+          <button data-sc-act="rename" title="${t('renameScene')}"><svg class="ico"><use href="#i-text"/></svg></button>
+          <button data-sc-act="del" title="${t('deleteScene')}"><svg class="ico"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>`).join('');
+  }
+
+  function recallScene(id) {
+    if (!state.scenes.find((s) => s.id === id)) return;
+    state.activeSceneId = id;
+    selectedLayerId = (currentScene().layers[0] || {}).id || null;
+    persist();
+    renderScenes();
+    renderLayers();
+    renderInspector();
+    renderHeader();
+    syncPreview(true);
+  }
+
+  function bindScenes() {
+    const list = $('#sceneList');
+    list.addEventListener('click', async (e) => {
+      const item = e.target.closest('[data-scene]');
+      if (!item) return;
+      const id = item.dataset.scene;
+      const actEl = e.target.closest('[data-sc-act]');
+      const act = actEl ? actEl.dataset.scAct : null;
+      const sc = state.scenes.find((s) => s.id === id);
+      if (!sc) return;
+      if (!act || act === 'program') { recallScene(id); return; }
+      if (act === 'dup') {
+        const copy = JSON.parse(JSON.stringify(sc));
+        copy.id = uid('scene');
+        copy.name = `${sc.name} copy`;
+        copy.layers.forEach((l) => { l.id = uid('layer'); });
+        state.scenes.push(copy);
+        persist(); renderScenes(); renderLayers(); renderInspector();
+      } else if (act === 'rename') {
+        const name = await askText(t('renameScene'), sc.name);
+        if (name) { sc.name = name; persist(); renderScenes(); renderHeader(); }
+      } else if (act === 'del') {
+        if (state.scenes.length === 1) { toast('Keep at least one scene'); return; }
+        const ok = await confirmDialog(t('confirmDeleteScene'));
+        if (!ok) return;
+        state.scenes = state.scenes.filter((s) => s.id !== id);
+        if (state.activeSceneId === id) state.activeSceneId = state.scenes[0].id;
+        selectedLayerId = (currentScene().layers[0] || {}).id || null;
+        persist(); renderAll();
+      }
+    });
+  }
+
+  /* ----------------------------------------------------------------- layers */
+  function renderLayers() {
+    const list = $('#layerList');
+    const bar = $('#addLayerBar');
+    if (bar && !bar.childElementCount) {
+      bar.innerHTML = LW.scenes.LAYER_TYPES.map((type) => `
+        <button data-add="${type}" title="${t(TYPE_LABEL[type])}">
+          <svg class="ico"><use href="#${TYPE_ICON[type]}"/></svg>${t(TYPE_LABEL[type])}
+        </button>`).join('');
+    }
+    if (!list) return;
+    const sc = currentScene();
+    if (!sc.layers.length) {
+      list.innerHTML = `<div class="empty-state">${t('noLayers')}</div>`;
+      return;
+    }
+    list.innerHTML = sc.layers.slice().reverse().map((l) => `
+      <div class="layer-row ${l.id === selectedLayerId ? 'selected' : ''} ${l.visible === false ? 'hidden-layer' : ''}" data-layer="${l.id}">
+        <span class="l-type"><svg class="ico"><use href="#${TYPE_ICON[l.type] || 'i-solid'}"/></svg></span>
+        <div class="l-meta" style="flex:1;min-width:0">
+          <div class="l-name">${escapeHtml(l.name || t(TYPE_LABEL[l.type] || 'layers'))}</div>
+          <div class="l-sub">${t(TYPE_LABEL[l.type] || 'layers')} · ${Math.round((l.opacity == null ? 1 : l.opacity) * 100)}%</div>
+        </div>
+        <div class="l-actions">
+          <button data-l-act="eye" title="${t('showHide')}"><svg class="ico"><use href="#${l.visible === false ? 'i-eye-off' : 'i-eye'}"/></svg></button>
+          <button data-l-act="up" title="${t('moveUp')}"><svg class="ico"><use href="#i-up"/></svg></button>
+          <button data-l-act="down" title="${t('moveDown')}"><svg class="ico"><use href="#i-down"/></svg></button>
+          <button data-l-act="dup" title="${t('duplicate')}"><svg class="ico"><use href="#i-copy"/></svg></button>
+          <button data-l-act="del" title="${t('remove')}"><svg class="ico"><use href="#i-trash"/></svg></button>
+        </div>
+      </div>`).join('');
+  }
+
+  function bindLayers() {
+    $('#addLayerBar').addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-add]');
+      if (!btn) return;
+      const layer = LW.scenes.createLayer(btn.dataset.add);
+      layer.name = t(TYPE_LABEL[layer.type]);
+      currentScene().layers.push(layer);
+      selectedLayerId = layer.id;
+      persist(); renderLayers(); renderInspector(); syncPreview(false);
+      setStatus(t('layerAdded'), 'ok');
+    });
+
+    $('#layerList').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-layer]');
+      if (!row) return;
+      const sc = currentScene();
+      const idx = sc.layers.findIndex((l) => l.id === row.dataset.layer);
+      if (idx < 0) return;
+      selectedLayerId = sc.layers[idx].id;
+      const actEl = e.target.closest('[data-l-act]');
+      const act = actEl ? actEl.dataset.lAct : null;
+      if (!act) { renderLayers(); renderInspector(); return; }
+      if (act === 'eye') sc.layers[idx].visible = sc.layers[idx].visible === false;
+      if (act === 'up' && idx < sc.layers.length - 1) {
+        const [l] = sc.layers.splice(idx, 1);
+        sc.layers.splice(idx + 1, 0, l);
+      }
+      if (act === 'down' && idx > 0) {
+        const [l] = sc.layers.splice(idx, 1);
+        sc.layers.splice(idx - 1, 0, l);
+      }
+      if (act === 'dup') {
+        const copy = JSON.parse(JSON.stringify(sc.layers[idx]));
+        copy.id = uid('layer');
+        copy.name = `${copy.name} copy`;
+        sc.layers.splice(idx + 1, 0, copy);
+        selectedLayerId = copy.id;
+      }
+      if (act === 'del') {
+        sc.layers.splice(idx, 1);
+        selectedLayerId = (sc.layers[sc.layers.length - 1] || {}).id || null;
+      }
+      persist(); renderLayers(); renderInspector(); syncPreview(false);
+    });
+
+    // drag & drop media anywhere on the layers panel
+    const dropZone = $('.layers-panel');
+    dropZone.addEventListener('dragover', (e) => e.preventDefault());
+    dropZone.addEventListener('drop', async (e) => {
+      e.preventDefault();
+      const file = (e.dataTransfer.files || [])[0];
+      if (!file) return;
+      const isVideo = /^video\//.test(file.type);
+      const layer = LW.scenes.createLayer(isVideo ? 'video' : 'image');
+      layer.name = file.name.replace(/\.[^.]+$/, '');
+      layer.src = await fileToSrc(file);
+      currentScene().layers.push(layer);
+      selectedLayerId = layer.id;
+      persist(); renderLayers(); renderInspector(); syncPreview(false);
+    });
+  }
+
+  /* -------------------------------------------------------------- inspector */
+  function allFields(layer) {
+    return [].concat(
+      LW.geometryFields || [],
+      LW.schemas[layer.type] || [],
+      [
+        { key: 'rotation', type: 'number', label: 'rotation', min: -180, max: 180, step: 1 },
+        {
+          key: 'blend', type: 'select', label: 'blend',
+          options: [
+            { value: 'normal', label: 'normal' }, { value: 'screen', label: 'screen' },
+            { value: 'lighten', label: 'lighten' }, { value: 'overlay', label: 'overlay' },
+            { value: 'multiply', label: 'multiply' }, { value: 'difference', label: 'difference' }
+          ]
+        },
+        { key: 'opacity', type: 'range', label: 'opacity', min: 0, max: 1, step: 0.01, unit: '%' }
+      ]
+    );
+  }
+
+  function renderInspector() {
+    const box = $('#inspector');
+    const layer = selectedLayer();
+    if (!layer) {
+      const sc = currentScene();
+      box.innerHTML = `
+        <div class="insp-section">
+          <h3>${t('scene')}</h3>
+          <div class="field"><label>${t('name')}</label>
+            <input type="text" data-scene-prop="name" value="${escapeHtml(sc.name)}" /></div>
+          <div class="field"><label>${t('backgroundColor')}</label>
+            <div class="swatch-row">
+              <input type="color" data-scene-prop="background" value="${toHex(sc.background)}" />
+              <input type="text" data-scene-prop="background" value="${escapeHtml(sc.background)}" />
+            </div></div>
+        </div>
+        <div class="insp-section"><p class="hint">${t('selectLayer')}</p></div>`;
+      bindSceneInspector();
+      return;
+    }
+
+    const fields = allFields(layer);
+    const groups = [
+      { title: t(TYPE_LABEL[layer.type] || 'inspector'), keys: (LW.schemas[layer.type] || []).map((f) => f.key) },
+      { title: t('position'), keys: ['x', 'y', 'w', 'h', 'rotation', 'blend', 'opacity'] }
+    ];
+
+    const fieldHtml = (f) => renderField(f, layer);
+
+    box.innerHTML = `
+      <div class="insp-section">
+        <div class="field">
+          <label>${t('name')}</label>
+          <input type="text" data-key="name" value="${escapeHtml(layer.name || '')}" />
+        </div>
+      </div>
+      ${groups.map((g) => {
+        const list = fields.filter((f) => g.keys.includes(f.key));
+        if (!list.length) return '';
+        return `<div class="insp-section"><h3>${g.title}</h3>${list.map(fieldHtml).join('')}</div>`;
+      }).join('')}
+      <div class="insp-section">
+        <h3>${t('actions')}</h3>
+        <div style="display:flex;gap:8px">
+          <button class="btn" data-insp-act="dup" style="flex:1"><svg class="ico"><use href="#i-copy"/></svg>${t('duplicate')}</button>
+          <button class="btn" data-insp-act="del" style="flex:1"><svg class="ico"><use href="#i-trash"/></svg>${t('remove')}</button>
+        </div>
+      </div>`;
+  }
+
+  function renderField(f, layer) {
+    const v = layer[f.key];
+    const label = t(f.label);
+    if (f.type === 'textarea') {
+      return `<div class="field"><label>${label}</label>
+        <textarea data-key="${f.key}" rows="3">${escapeHtml(v == null ? '' : v)}</textarea></div>`;
+    }
+    if (f.type === 'text') {
+      return `<div class="field"><label>${label}</label>
+        <input type="text" data-key="${f.key}" value="${escapeHtml(v == null ? '' : v)}" /></div>`;
+    }
+    if (f.type === 'number') {
+      return `<div class="field"><label>${label}</label>
+        <input type="number" data-key="${f.key}" value="${v == null ? '' : v}" ${f.min != null ? `min="${f.min}"` : ''} ${f.max != null ? `max="${f.max}"` : ''} step="${f.step || 1}" /></div>`;
+    }
+    if (f.type === 'range') {
+      return `<div class="field"><label>${label}<span class="val" data-val="${f.key}">${formatValue(f, v)}</span></label>
+        <input type="range" data-key="${f.key}" min="${f.min}" max="${f.max}" step="${f.step || 0.01}" value="${v == null ? 0 : v}" /></div>`;
+    }
+    if (f.type === 'color') {
+      const hex = toHex(v === 'transparent' || !v ? '#000000' : v);
+      return `<div class="field"><label>${label}</label>
+        <div class="swatch-row">
+          <input type="color" data-key="${f.key}" value="${hex}" />
+          <input type="text" data-key="${f.key}" value="${escapeHtml(v == null ? '' : v)}" />
+        </div></div>`;
+    }
+    if (f.type === 'checkbox') {
+      return `<label class="check"><input type="checkbox" data-key="${f.key}" ${v ? 'checked' : ''}/><span>${label}</span></label>`;
+    }
+    if (f.type === 'select') {
+      return `<div class="field"><label>${label}</label>
+        <select data-key="${f.key}">${(f.options || []).map((o) => `<option value="${o.value}" ${String(o.value) === String(v) ? 'selected' : ''}>${t(o.label)}</option>`).join('')}</select></div>`;
+    }
+    if (f.type === 'file') {
+      const has = !!layer[f.key];
+      return `<div class="field"><label>${label}</label>
+        <div class="file-pick">
+          <button class="btn" data-file="${f.key}" data-accept="${f.accept || ''}">
+            <svg class="ico"><use href="#i-image"/></svg>${t('chooseFile')}
+          </button>
+          ${has ? `<button class="btn ghost" data-file-clear="${f.key}">${t('clear')}</button>` : ''}
+        </div>
+        ${has ? `<p class="hint" style="word-break:break-all">${escapeHtml(shorten(layer[f.key]))}</p>` : ''}
+      </div>`;
+    }
+    return '';
+  }
+
+  function formatValue(f, v) {
+    if (v == null || v === '') return '—';
+    if (f.unit === '%') return `${Math.round(Number(v) * 100)}%`;
+    if (f.unit === '°') return `${Math.round(Number(v))}°`;
+    if (f.unit === '×') return `${Number(v).toFixed(2)}×`;
+    return String(v);
+  }
+
+  function bindSceneInspector() {
+    const box = $('#inspector');
+    box.oninput = (e) => {
+      const prop = e.target.dataset.sceneProp;
+      if (!prop) return;
+      const sc = currentScene();
+      sc[prop] = e.target.value;
+      persist();
+      if (prop === 'name') { renderScenes(); renderHeader(); }
+    };
+  }
+
+  function bindInspector() {
+    const box = $('#inspector');
+    box.addEventListener('input', (e) => {
+      const key = e.target.dataset.key;
+      if (!key) return;
+      const layer = selectedLayer();
+      if (!layer) return;
+      if (key === 'name') {
+        layer.name = e.target.value;
+        persist();
+        renderLayers();
+        return;
+      }
+      const field = allFields(layer).find((f) => f.key === key);
+      if (!field) return;
+      layer[key] = parseFieldValue(field, e.target);
+      const valEl = box.querySelector(`[data-val="${key}"]`);
+      if (valEl) valEl.textContent = formatValue(field, layer[key]);
+      persist();
+      if (['x', 'y', 'w', 'h', 'opacity'].includes(key)) renderLayers();
+      syncPreview(false);
+    });
+
+    box.addEventListener('change', (e) => {
+      const key = e.target.dataset.key;
+      if (!key) return;
+      const layer = selectedLayer();
+      if (!layer) return;
+      const field = allFields(layer).find((f) => f.key === key);
+      if (!field) return;
+      layer[key] = parseFieldValue(field, e.target);
+      persist();
+      if (['select', 'checkbox', 'color'].includes(field.type)) {
+        renderLayers();
+        renderInspector();
+      }
+      syncPreview(false);
+    });
+
+    box.addEventListener('click', async (e) => {
+      const fileBtn = e.target.closest('[data-file]');
+      const clearBtn = e.target.closest('[data-file-clear]');
+      const actBtn = e.target.closest('[data-insp-act]');
+      const layer = selectedLayer();
+      if (fileBtn && layer) {
+        const accept = fileBtn.dataset.accept || '';
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = accept;
+        input.onchange = async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          if (file.size > 60 * 1024 * 1024) {
+            toast('File too large (max 60 MB) — use a smaller asset or a URL.');
+            return;
+          }
+          const value = await fileToSrc(file);
+          if (!value) return;
+          layer[fileBtn.dataset.file] = value;
+          persist(); renderInspector(); syncPreview(false);
+        };
+        input.click();
+        return;
+      }
+      if (clearBtn && layer) {
+        layer[clearBtn.dataset.fileClear] = '';
+        persist(); renderInspector(); syncPreview(false);
+        return;
+      }
+      if (actBtn && layer) {
+        const sc = currentScene();
+        const idx = sc.layers.findIndex((l) => l.id === layer.id);
+        if (actBtn.dataset.inspAct === 'dup') {
+          const copy = JSON.parse(JSON.stringify(layer));
+          copy.id = uid('layer');
+          copy.name = `${copy.name} copy`;
+          sc.layers.splice(idx + 1, 0, copy);
+          selectedLayerId = copy.id;
+        } else if (actBtn.dataset.inspAct === 'del') {
+          sc.layers.splice(idx, 1);
+          selectedLayerId = (sc.layers[sc.layers.length - 1] || {}).id || null;
+        }
+        persist(); renderLayers(); renderInspector(); syncPreview(false);
+      }
+    });
+  }
+
+  function parseFieldValue(field, input) {
+    if (field.type === 'checkbox') return typeof input.checked === 'boolean' ? input.checked : !!input.checked;
+    if (field.type === 'range' || field.type === 'number') return Number(input.value);
+    if (field.type === 'select') {
+      const opt = (field.options || []).find((o) => String(o.value) === String(input.value));
+      return opt ? opt.value : input.value;
+    }
+    return input.value;
+  }
+
+  /* ------------------------------------------------------------------ chrome */
+  function bindChrome() {
+    $('#btnBlackout').addEventListener('click', () => {
+      state.blackout = !state.blackout;
+      persist(); renderHeader(); syncPreview(false);
+    });
+    $('#btnFreeze').addEventListener('click', () => {
+      state.freeze = !state.freeze;
+      persist(); renderHeader(); syncPreview(false);
+    });
+    $('#langSwitch').addEventListener('click', () => {
+      state.lang = state.lang === 'vi' ? 'en' : 'vi';
+      i18n.setLang(state.lang);
+      persist();
+      applyLangLabel();
+    });
+    $('#btnAddOutput').addEventListener('click', () => {
+      const target = displays.find((d) => !state.screens.some((s) => s.displayId === d.id)) || displays[0];
+      const s = makeScreen(target);
+      state.screens.push(s);
+      selectedOutputId = s.id;
+      persist(); renderOutputs(); syncPreview(false);
+    });
+    $('#btnAddScene').addEventListener('click', () => {
+      const sc = LW.scenes.createScene(`${t('newScene')} ${state.scenes.length + 1}`);
+      state.scenes.push(sc);
+      recallScene(sc.id);
+    });
+    $('#btnGuides').addEventListener('click', () => {
+      state.settings.showGuides = state.settings.showGuides === false;
+      persist();
+      setGuidesVisible(true);
+    });
+    $('#btnPrefs').addEventListener('click', openPrefs);
+    $('#previewWrap').addEventListener('click', (e) => {
+      if (e.target.id === 'preview') setGuidesVisible(true);
+    });
+  }
+
+  function applyLangLabel() {
+    $('#langLabel').textContent = state.lang === 'vi' ? 'VI' : 'EN';
+  }
+
+  function bindKeyboard() {
+    document.addEventListener('keydown', (e) => {
+      const tag = (e.target.tagName || '').toLowerCase();
+      if (['input', 'textarea', 'select'].includes(tag)) return;
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
+      const k = e.key.toLowerCase();
+      if (k === 'b') { state.blackout = !state.blackout; persist(); renderHeader(); syncPreview(false); }
+      else if (k === 'f') { state.freeze = !state.freeze; persist(); renderHeader(); syncPreview(false); }
+      else if (k === 'g') { state.settings.showGuides = state.settings.showGuides === false; persist(); setGuidesVisible(true); renderAll(); }
+      else if (/^[1-9]$/.test(k)) {
+        const sc = state.scenes[Number(k) - 1];
+        if (sc) recallScene(sc.id);
+      } else if (e.key === 'Escape') {
+        selectedLayerId = null;
+        renderLayers(); renderInspector();
+      }
+    });
+  }
+
+  /* ------------------------------------------------------------------- modals */
+  function modal({ title, body, actions }) {
+    const wrap = document.createElement('div');
+    wrap.className = 'modal-wrap';
+    wrap.innerHTML = `
+      <div class="modal">
+        <h3>${escapeHtml(title)}</h3>
+        <div class="modal-body">${body}</div>
+        <div class="modal-actions"></div>
+      </div>`;
+    const actionsEl = wrap.querySelector('.modal-actions');
+    (actions || []).forEach((a) => {
+      const btn = document.createElement('button');
+      btn.className = `btn ${a.kind || ''}`;
+      btn.textContent = a.label;
+      btn.onclick = () => {
+        const result = a.onClick ? a.onClick(wrap) : null;
+        if (result !== false) wrap.remove();
+      };
+      actionsEl.appendChild(btn);
+    });
+    document.body.appendChild(wrap);
+    return wrap;
+  }
+
+  function askText(title, value) {
+    return new Promise((resolve) => {
+      const wrap = modal({
+        title,
+        body: `<input type="text" class="modal-input" value="${escapeHtml(value || '')}" />`,
+        actions: [
+          { label: t('cancel'), kind: 'ghost', onClick: () => resolve(null) },
+          {
+            label: t('ok'),
+            kind: 'primary',
+            onClick: (w) => resolve(w.querySelector('.modal-input').value.trim() || null)
+          }
+        ]
+      });
+      const input = wrap.querySelector('.modal-input');
+      input.focus();
+      input.select();
+      input.onkeydown = (e) => {
+        if (e.key === 'Enter') { resolve(input.value.trim() || null); wrap.remove(); }
+        if (e.key === 'Escape') { resolve(null); wrap.remove(); }
+      };
+    });
+  }
+
+  function confirmDialog(title) {
+    return new Promise((resolve) => {
+      modal({
+        title,
+        body: '',
+        actions: [
+          { label: t('cancel'), kind: 'ghost', onClick: () => resolve(false) },
+          { label: t('ok'), kind: 'primary', onClick: () => resolve(true) }
+        ]
+      });
+    });
+  }
+
+  async function openPrefs() {
+    const info = bridge ? await bridge.getAppInfo() : { version: '1.0.0', platform: 'browser', statePath: 'localStorage' };
+    const wrap = modal({
+      title: t('settings'),
+      body: `
+        <div class="insp-section">
+          <h3>${t('language')}</h3>
+          <div style="display:flex;gap:8px">
+            <button class="btn ${state.lang === 'en' ? 'active' : ''}" data-set-lang="en">English</button>
+            <button class="btn ${state.lang === 'vi' ? 'active' : ''}" data-set-lang="vi">Tiếng Việt</button>
+          </div>
+        </div>
+        <div class="insp-section">
+          <h3>${t('theme')}</h3>
+          <div style="display:flex;gap:8px">
+            <button class="btn ${state.theme === 'light' ? 'active' : ''}" data-set-theme="light">${t('themeLight')}</button>
+            <button class="btn ${state.theme === 'dark' ? 'active' : ''}" data-set-theme="dark">${t('themeDark')}</button>
+          </div>
+        </div>
+        <div class="insp-section">
+          <h3>${t('shortcuts')}</h3>
+          <p class="hint">B — ${t('scBlackout')}<br>F — ${t('scFreeze')}<br>G — ${t('scTest')}<br>1…9 — ${t('scScenes')}<br>Esc — ${t('cancel')}</p>
+        </div>
+        <div class="insp-section">
+          <h3>${t('about')}</h3>
+          <p class="hint">${t('aboutText')}<br><br>${t('version')} ${info.version} · Electron ${info.electron || '—'} · ${info.platform}</p>
+        </div>
+        <div class="insp-section">
+          <h3>${t('exportJson')}</h3>
+          <div style="display:flex;gap:8px">
+            <button class="btn" data-export>${t('exportJson')}</button>
+            <button class="btn" data-import>${t('importJson')}</button>
+          </div>
+        </div>`,
+      actions: [{ label: t('ok'), kind: 'primary' }]
+    });
+
+    wrap.querySelectorAll('[data-set-lang]').forEach((b) => {
+      b.onclick = () => {
+        state.lang = b.dataset.setLang;
+        i18n.setLang(state.lang);
+        persist(); applyLangLabel(); renderAll(); wrap.remove(); openPrefs();
+      };
+    });
+    wrap.querySelectorAll('[data-set-theme]').forEach((b) => {
+      b.onclick = () => {
+        state.theme = b.dataset.setTheme;
+        document.body.dataset.theme = state.theme;
+        persist(); renderAll(); wrap.remove(); openPrefs();
+      };
+    });
+    wrap.querySelector('[data-export]').onclick = async () => {
+      const json = JSON.stringify(state, null, 2);
+      try {
+        await navigator.clipboard.writeText(json);
+        toast(t('exported'));
+      } catch (e) {
+        const w2 = modal({
+          title: t('exportJson'),
+          body: `<textarea class="modal-input" rows="12" style="width:100%;font-family:monospace;font-size:11px">${escapeHtml(json)}</textarea>`,
+          actions: [{ label: t('ok'), kind: 'primary' }]
+        });
+        w2.querySelector('textarea').select();
+      }
+    };
+    wrap.querySelector('[data-import]').onclick = () => {
+      const w2 = modal({
+        title: t('importJson'),
+        body: `<textarea class="modal-input" rows="12" style="width:100%;font-family:monospace;font-size:11px" placeholder='{"scenes": [...]}'></textarea>`,
+        actions: [
+          { label: t('cancel'), kind: 'ghost' },
+          {
+            label: t('ok'),
+            kind: 'primary',
+            onClick: (w) => {
+              try {
+                const parsed = JSON.parse(w.querySelector('textarea').value);
+                state = normalize(parsed);
+                i18n.setLang(state.lang);
+                document.body.dataset.theme = state.theme;
+                persist();
+                selectedLayerId = (currentScene().layers[0] || {}).id || null;
+                renderAll(); syncPreview(true); applyLangLabel();
+                toast(t('saved'));
+              } catch (err) {
+                toast('Invalid JSON');
+                return false;
+              }
+              return true;
+            }
+          }
+        ]
+      });
+    };
+  }
+
+  /* ------------------------------------------------------------------ helpers */
+  function escapeHtml(str) {
+    return String(str == null ? '' : str)
+      .replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+      .replace(/"/g, '&quot;').replace(/'/g, '&#39;');
+  }
+
+  function toHex(v) {
+    const s = String(v || '').trim();
+    if (/^#[0-9a-f]{6}$/i.test(s)) return s;
+    if (/^#[0-9a-f]{3}$/i.test(s)) return '#' + s.slice(1).split('').map((c) => c + c).join('');
+    return '#000000';
+  }
+
+  function shorten(v) {
+    const s = String(v);
+    return s.length > 68 ? `${s.slice(0, 42)}…${s.slice(-18)}` : s;
+  }
+
+  function fileToSrc(file) {
+    return new Promise((resolve) => {
+      try {
+        if (bridge && bridge.getFilePath) {
+          const p = bridge.getFilePath(file);
+          if (p) {
+            bridge.mediaUrl(p).then((url) => resolve(url)).catch(() => fallback());
+            return;
+          }
+        }
+      } catch (e) {
+        /* fall through */
+      }
+      fallback();
+
+      function fallback() {
+        const reader = new FileReader();
+        reader.onload = () => resolve(String(reader.result));
+        reader.onerror = () => resolve('');
+        reader.readAsDataURL(file);
+      }
+    });
+  }
+
+  boot();
+})();
