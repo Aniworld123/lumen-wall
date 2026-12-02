@@ -26,7 +26,8 @@ const outputWindows = new Map(); // screenId -> BrowserWindow
 const net = new NetworkOutput();
 let blocker = null;
 
-app.disableHardwareAcceleration && process.env.LW_DISABLE_GPU === '1' && app.disableHardwareAcceleration();
+// opt-in escape hatch for GPUs that misbehave on LED processor setups
+if (process.env.LW_DISABLE_GPU === '1') app.disableHardwareAcceleration();
 
 /* -------------------------------------------------------------------- *
  * Windows

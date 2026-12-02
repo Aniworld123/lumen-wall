@@ -297,13 +297,11 @@
     } else {
       list.innerHTML = state.screens.map((s) => outputCard(s)).join('');
     }
-    const presetKey = `${programScreen() ? programScreen().contentW : 0}x${programScreen() ? programScreen().contentH : 0}`;
     const hint = $('#displayHint');
     if (hint) {
       hint.textContent = displays.length > 1 ? '' : t('singleDisplay');
       hint.style.display = displays.length > 1 ? 'none' : 'block';
     }
-    void presetKey;
   }
 
   function outputCard(s) {
