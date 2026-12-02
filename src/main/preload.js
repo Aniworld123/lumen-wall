@@ -44,6 +44,8 @@ contextBridge.exposeInMainWorld('lw', {
   closeOutput: (screenId) => ipcRenderer.send('output:close', screenId),
   netFrame: (payload) => ipcRenderer.send('net:frame', payload),
   setFullscreen: (screenId, value) => ipcRenderer.send('output:fullscreen', { screenId, value }),
+  remoteInfo: () => ipcRenderer.invoke('remote:info'),
+  onRemoteCommand: (cb) => on('remote:command', cb),
   onState: (cb) => on('state:push', cb),
   onDisplays: (cb) => on('displays:push', cb),
   onRole: (cb) => on('role', cb)

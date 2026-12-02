@@ -48,8 +48,13 @@
     screen = found;
 
     const scene = resolveScene(screen);
-    if (scene && scene !== previousScene) window.LW.resetRuntime(scene);
-    comp.setScene(scene);
+    if (scene && scene !== previousScene) {
+      window.LW.resetRuntime(scene);
+      const tr = state.transition;
+      comp.setScene(scene, tr && tr.duration > 0 ? { transition: tr } : undefined);
+    } else if (scene !== comp.scene) {
+      comp.setScene(scene);
+    }
     comp.setOptions({
       blackout: !!state.blackout,
       freeze: !!state.freeze,

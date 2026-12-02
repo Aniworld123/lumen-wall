@@ -11,11 +11,13 @@ const {
   ipcMain,
   screen,
   shell,
+  session,
   Menu,
   powerSaveBlocker
 } = require('electron');
 const store = require('./store');
 const { NetworkOutput } = require('./net-output');
+const { WebRemote } = require('./web-remote');
 
 const isDev = process.argv.includes('--dev');
 const RENDERER = path.join(__dirname, '..', 'renderer');
@@ -25,6 +27,13 @@ let lastState = null;
 const outputWindows = new Map(); // screenId -> BrowserWindow
 const net = new NetworkOutput();
 let blocker = null;
+const remote = new WebRemote({
+  onCommand: (cmd) => {
+    if (controlWindow && !controlWindow.isDestroyed()) {
+      controlWindow.webContents.send('remote:command', cmd);
+    }
+  }
+});
 
 // opt-in escape hatch for GPUs that misbehave on LED processor setups
 if (process.env.LW_DISABLE_GPU === '1') app.disableHardwareAcceleration();
@@ -172,6 +181,7 @@ ipcMain.handle('state:get', () => lastState);
 ipcMain.handle('state:save', (_e, state) => {
   lastState = state;
   store.write(state);
+  applyRemoteConfig(state);
   syncOutputs(state);
   outputWindows.forEach((win) => {
     if (win && !win.isDestroyed()) win.webContents.send('state:push', state);
@@ -198,6 +208,17 @@ ipcMain.handle('app:info', () => ({
   electron: process.versions.electron,
   statePath: store.location()
 }));
+
+ipcMain.handle('remote:info', () => remote.info());
+
+function applyRemoteConfig(state) {
+  const cfg = (state && state.webremote) || {};
+  try {
+    remote.configure({ enabled: !!cfg.enabled, port: cfg.port || 7801, pin: cfg.pin || '', state });
+  } catch (err) {
+    console.error('[web-remote] configure failed', err.message);
+  }
+}
 
 ipcMain.handle('media:url', (_e, filePath) => {
   if (typeof filePath !== 'string' || !filePath) return '';
@@ -255,8 +276,21 @@ app.whenReady().then(() => {
         ])
   );
 
+  // camera / capture-card layers need media permission for our own windows
+  try {
+    session.defaultSession.setPermissionRequestHandler((_wc, permission, callback) => {
+      callback(['media', 'display-capture', 'fullscreen', 'clipboard-read', 'clipboard-sanitized-write'].includes(permission));
+    });
+    session.defaultSession.setPermissionCheckHandler((_wc, permission) => ['media', 'display-capture'].includes(permission));
+  } catch (err) {
+    console.error('[main] permission handler failed', err.message);
+  }
+
   lastState = store.read();
   createControlWindow();
+
+  // start the phone remote if the saved show had it enabled
+  if (lastState) applyRemoteConfig(lastState);
 
   screen.on('display-added', broadcastDisplays);
   screen.on('display-removed', broadcastDisplays);
@@ -273,6 +307,7 @@ app.on('window-all-closed', () => {
 });
 
 app.on('before-quit', () => {
+  remote.stop();
   store.flush();
   if (blocker && powerSaveBlocker.isStarted(blocker)) powerSaveBlocker.stop(blocker);
 });

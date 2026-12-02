@@ -16,12 +16,12 @@
   ];
 
   const TYPE_ICON = {
-    text: 'i-text', image: 'i-image', video: 'i-video', clock: 'i-clock',
+    text: 'i-text', image: 'i-image', video: 'i-video', camera: 'i-camera', clock: 'i-clock',
     countdown: 'i-countdown', solid: 'i-solid', gradient: 'i-gradient',
     matrix: 'i-matrix', pattern: 'i-pattern'
   };
   const TYPE_LABEL = {
-    text: 'layerText', image: 'layerImage', video: 'layerVideo', clock: 'layerClock',
+    text: 'layerText', image: 'layerImage', video: 'layerVideo', camera: 'layerCamera', clock: 'layerClock',
     countdown: 'layerCountdown', solid: 'layerSolid', gradient: 'layerGradient',
     matrix: 'layerMatrix', pattern: 'layerPattern'
   };
@@ -37,6 +37,10 @@
   let previewComp = null;
   let saveTimer = null;
   let statusTimer = null;
+  let cameraDevices = [];
+  let activeTab = 'scenes';
+  let plTimer = null;
+  let plRaf = null;
 
   /* ------------------------------------------------------------------ *
    * Boot
@@ -68,6 +72,8 @@
     bindChrome();
     bindOutputs();
     bindScenes();
+    bindPlaylist();
+    bindTabs();
     bindLayers();
     bindInspector();
     bindKeyboard();
@@ -93,12 +99,18 @@
         renderOutputs();
         renderStatus();
       });
+      if (bridge.onRemoteCommand) {
+        bridge.onRemoteCommand((cmd) => handleRemoteCommand(cmd));
+      }
     }
 
     window.addEventListener('resize', positionGuides);
     if (typeof ResizeObserver === 'function') {
       new ResizeObserver(positionGuides).observe($('#previewWrap'));
     }
+
+    LW.listCameras().then((list) => { cameraDevices = list; });
+    startPlaylistClock();
 
     setStatus(t('saved'), 'ok');
   }
@@ -118,6 +130,18 @@
       return sc;
     });
     if (!st.scenes.find((s) => s.id === st.activeSceneId)) st.activeSceneId = st.scenes[0].id;
+    st.playlist = st.playlist && Array.isArray(st.playlist.items) ? st.playlist : { items: [], playing: false, index: 0, loop: true };
+    st.playlist.items = st.playlist.items.filter((it) => st.scenes.some((sc) => sc.id === it.sceneId));
+    st.playlist.items = st.playlist.items.map((it) => Object.assign({
+      id: uid('cue'), duration: 10, transition: 'fade', transitionDur: 0.6
+    }, it, { id: it.id || uid('cue') }));
+    st.playlist.index = Math.min(Math.max(0, st.playlist.index || 0), Math.max(0, st.playlist.items.length - 1));
+    st.playlist.playing = false;
+    st.playlist.startedAt = 0;
+    st.playlist.loop = st.playlist.loop !== false;
+    st.webremote = Object.assign({ enabled: false, port: 7801, pin: '' }, st.webremote || {});
+    st.settings = Object.assign({ outputFps: 60, showGuides: true, transition: { type: 'fade', duration: 0.4 } }, st.settings || {});
+    st.settings.transition = Object.assign({ type: 'fade', duration: 0.4 }, st.settings.transition || {});
     st.screens = Array.isArray(st.screens) ? st.screens : [];
     st.screens = st.screens.map((s) => Object.assign({
       enabled: false,
@@ -218,12 +242,12 @@
   };
   const programScreen = () => state.screens.find((s) => s.id === selectedOutputId) || state.screens[0] || null;
 
-  function syncPreview(force) {
+  function syncPreview(force, transition) {
     if (!previewComp) return;
     const scene = currentScene();
     if (force || previewComp.scene !== scene) {
       LW.resetRuntime(scene);
-      previewComp.setScene(scene);
+      previewComp.setScene(scene, transition ? { transition } : undefined);
     }
     previewComp.setOptions({
       blackout: !!state.blackout,
@@ -262,6 +286,7 @@
   function renderAll() {
     renderOutputs();
     renderScenes();
+    renderPlaylist();
     renderLayers();
     renderInspector();
     renderHeader();
@@ -485,16 +510,19 @@
       </div>`).join('');
   }
 
-  function recallScene(id) {
+  function recallScene(id, transition) {
     if (!state.scenes.find((s) => s.id === id)) return;
+    const tr = transition === undefined ? state.settings.transition : transition;
     state.activeSceneId = id;
+    state.transition = tr && tr.duration > 0 ? { type: tr.type, duration: tr.duration } : null;
     selectedLayerId = (currentScene().layers[0] || {}).id || null;
     persist();
     renderScenes();
+    renderPlaylist();
     renderLayers();
     renderInspector();
     renderHeader();
-    syncPreview(true);
+    syncPreview(true, state.transition);
   }
 
   function bindScenes() {
@@ -528,6 +556,232 @@
         persist(); renderAll();
       }
     });
+  }
+
+  /* --------------------------------------------------------------- playlist */
+  const currentCue = () => state.playlist.items[state.playlist.index] || null;
+  const cueScene = (cue) => state.scenes.find((sc) => sc.id === cue.sceneId) || null;
+
+  function fmtTime(sec) {
+    const s = Math.max(0, Math.floor(sec));
+    return `${Math.floor(s / 60)}:${String(s % 60).padStart(2, '0')}`;
+  }
+
+  function renderPlaylist() {
+    const pl = state.playlist;
+    const list = $('#cueList');
+    if (!list) return;
+    if (!pl.items.length) {
+      list.innerHTML = `<div class="empty-state">${t('noCues')}</div>`;
+    } else {
+      list.innerHTML = pl.items.map((cue, i) => {
+        const sc = cueScene(cue);
+        return `<div class="cue-row ${i === pl.index ? 'active' : ''}" data-cue="${cue.id}">
+          <span class="sc-index">${i + 1}</span>
+          <div class="cue-main">
+            <div class="cue-name">${escapeHtml(sc ? sc.name : '—')}</div>
+            <div class="cue-sub">${t(cueTransitionLabel(cue.transition))} · ${cue.duration}s</div>
+          </div>
+          <input class="cue-dur" type="number" min="1" max="3600" step="1" value="${cue.duration}" data-cue-act="dur" title="${t('duration')}" />
+          <div class="cue-actions">
+            <button data-cue-act="tr" title="${t('transition')}"><svg class="ico"><use href="#i-gradient"/></svg></button>
+            <button data-cue-act="up" title="${t('moveUp')}"><svg class="ico"><use href="#i-up"/></svg></button>
+            <button data-cue-act="down" title="${t('moveDown')}"><svg class="ico"><use href="#i-down"/></svg></button>
+            <button data-cue-act="del" title="${t('remove')}"><svg class="ico"><use href="#i-trash"/></svg></button>
+          </div>
+        </div>`;
+      }).join('');
+    }
+
+    const playBtn = $('#plPlay');
+    if (playBtn) {
+      playBtn.classList.toggle('active', !!pl.playing);
+      const use = playBtn.querySelector('use');
+      if (use) use.setAttribute('href', pl.playing ? '#i-pause' : '#i-play');
+      const lbl = $('#plPlayLabel');
+      if (lbl) lbl.textContent = pl.playing ? t('pause') : t('play');
+    }
+    const loopBtn = $('#plLoop');
+    if (loopBtn) loopBtn.classList.toggle('active', pl.loop !== false);
+    const count = $('#plCount');
+    if (count) count.textContent = `${pl.items.length} ${t('cue')}`;
+    updatePlaylistProgress();
+  }
+
+  function cueTransitionLabel(kind) {
+    return {
+      cut: 'trCut', fade: 'trFade', dip: 'trDip', wipe: 'trWipe', slide: 'trSlide'
+    }[kind] || 'trFade';
+  }
+
+  function updatePlaylistProgress() {
+    const pl = state.playlist;
+    const cue = currentCue();
+    const bar = $('#plBar');
+    const time = $('#plTime');
+    if (!bar || !time) return;
+    const dur = cue ? Number(cue.duration) || 0 : 0;
+    let elapsed = 0;
+    if (pl.playing && pl.startedAt) elapsed = Math.min(dur, (Date.now() - pl.startedAt) / 1000);
+    bar.style.width = dur ? `${(elapsed / dur) * 100}%` : '0%';
+    time.textContent = `${fmtTime(elapsed)} / ${fmtTime(dur)}`;
+  }
+
+  function startPlaylistClock() {
+    if (plTimer) return;
+    plTimer = setInterval(tickPlaylist, 100);
+  }
+
+  function tickPlaylist() {
+    updatePlaylistProgress();
+    const pl = state.playlist;
+    if (!pl.playing || !pl.items.length) return;
+    const cue = currentCue();
+    if (!cue) return;
+    if (!pl.startedAt) pl.startedAt = Date.now();
+    if (Date.now() - pl.startedAt >= (Number(cue.duration) || 0) * 1000) nextCue(true);
+  }
+
+  function playCue(index) {
+    const pl = state.playlist;
+    if (!pl.items.length) return;
+    pl.index = ((index % pl.items.length) + pl.items.length) % pl.items.length;
+    const cue = currentCue();
+    pl.startedAt = Date.now();
+    if (cue) recallScene(cue.sceneId, { type: cue.transition, duration: cue.transitionDur });
+    renderPlaylist();
+  }
+
+  function nextCue(auto) {
+    const pl = state.playlist;
+    if (!pl.items.length) return;
+    if (pl.index >= pl.items.length - 1 && !pl.loop) {
+      if (auto) {
+        pl.playing = false;
+        pl.startedAt = 0;
+        persist();
+        renderPlaylist();
+        return;
+      }
+    }
+    playCue(pl.index + 1);
+  }
+
+  function prevCue() {
+    playCue(state.playlist.index - 1);
+  }
+
+  function togglePlay() {
+    const pl = state.playlist;
+    if (pl.playing) {
+      pl.playing = false;
+      pl.startedAt = 0;
+      persist();
+      renderPlaylist();
+      return;
+    }
+    pl.playing = true;
+    pl.startedAt = Date.now();
+    playCue(pl.index);
+    persist();
+    renderPlaylist();
+  }
+
+  function bindPlaylist() {
+    const play = $('#plPlay');
+    if (!play) return;
+    play.addEventListener('click', togglePlay);
+    $('#plNext').addEventListener('click', () => nextCue(false));
+    $('#plPrev').addEventListener('click', prevCue);
+    $('#plLoop').addEventListener('click', () => {
+      state.playlist.loop = state.playlist.loop === false;
+      persist();
+      renderPlaylist();
+    });
+    $('#plAdd').addEventListener('click', () => {
+      state.playlist.items.push({
+        id: uid('cue'),
+        sceneId: state.activeSceneId,
+        duration: 10,
+        transition: state.settings.transition.type,
+        transitionDur: state.settings.transition.duration
+      });
+      persist();
+      renderPlaylist();
+      toast(t('addToPlaylist'));
+    });
+
+    $('#cueList').addEventListener('click', (e) => {
+      const row = e.target.closest('[data-cue]');
+      if (!row) return;
+      const items = state.playlist.items;
+      const idx = items.findIndex((c) => c.id === row.dataset.cue);
+      if (idx < 0) return;
+      const actEl = e.target.closest('[data-cue-act]');
+      const act = actEl ? actEl.dataset.cueAct : null;
+      if (!act) { playCue(idx); return; }
+      if (act === 'dur') return;
+      if (act === 'up' && idx > 0) {
+        const [c] = items.splice(idx, 1);
+        items.splice(idx - 1, 0, c);
+        if (state.playlist.index === idx) state.playlist.index = idx - 1;
+      } else if (act === 'down' && idx < items.length - 1) {
+        const [c] = items.splice(idx, 1);
+        items.splice(idx + 1, 0, c);
+        if (state.playlist.index === idx) state.playlist.index = idx + 1;
+      } else if (act === 'del') {
+        items.splice(idx, 1);
+        if (state.playlist.index >= items.length) state.playlist.index = Math.max(0, items.length - 1);
+      } else if (act === 'tr') {
+        const order = LW.scenes.TRANSITIONS;
+        const cur = order.indexOf(items[idx].transition);
+        items[idx].transition = order[(cur + 1) % order.length];
+      }
+      persist();
+      renderPlaylist();
+    });
+
+    $('#cueList').addEventListener('change', (e) => {
+      if (e.target.dataset.cueAct !== 'dur') return;
+      const row = e.target.closest('[data-cue]');
+      if (!row) return;
+      const idx = state.playlist.items.findIndex((c) => c.id === row.dataset.cue);
+      if (idx < 0) return;
+      state.playlist.items[idx].duration = Math.max(1, Number(e.target.value) || 1);
+      persist();
+      updatePlaylistProgress();
+    });
+  }
+
+  function bindTabs() {
+    const tabs = $('#panelTabs');
+    if (!tabs) return;
+    tabs.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-tab]');
+      if (!btn) return;
+      activeTab = btn.dataset.tab;
+      tabs.querySelectorAll('.tab').forEach((b) => b.classList.toggle('active', b.dataset.tab === activeTab));
+      $('#tabScenes').classList.toggle('hidden', activeTab !== 'scenes');
+      $('#tabPlaylist').classList.toggle('hidden', activeTab !== 'playlist');
+      const add = $('#btnAddScene');
+      if (add) add.style.display = activeTab === 'scenes' ? '' : 'none';
+    });
+  }
+
+  /* ----------------------------------------------------------- web remote */
+  function handleRemoteCommand(cmd) {
+    if (!cmd || !cmd.type) return;
+    if (cmd.type === 'recall') recallScene(cmd.sceneId);
+    else if (cmd.type === 'blackout') { state.blackout = !state.blackout; persist(); renderHeader(); syncPreview(false); }
+    else if (cmd.type === 'freeze') { state.freeze = !state.freeze; persist(); renderHeader(); syncPreview(false); }
+    else if (cmd.type === 'playlist') {
+      if (cmd.action === 'toggle') togglePlay();
+      else if (cmd.action === 'next') nextCue(false);
+      else if (cmd.action === 'prev') prevCue();
+    } else if (cmd.type === 'output') {
+      const screen = state.screens.find((x) => x.id === cmd.id);
+      if (screen) { screen.enabled = !!cmd.enabled; persist(); renderOutputs(); }
+    }
   }
 
   /* ----------------------------------------------------------------- layers */
@@ -630,6 +884,7 @@
     return [].concat(
       LW.geometryFields || [],
       LW.schemas[layer.type] || [],
+      LW.effectFields || [],
       [
         { key: 'rotation', type: 'number', label: 'rotation', min: -180, max: 180, step: 1 },
         {
@@ -669,7 +924,8 @@
     const fields = allFields(layer);
     const groups = [
       { title: t(TYPE_LABEL[layer.type] || 'inspector'), keys: (LW.schemas[layer.type] || []).map((f) => f.key) },
-      { title: t('position'), keys: ['x', 'y', 'w', 'h', 'rotation', 'blend', 'opacity'] }
+      { title: t('position'), keys: ['x', 'y', 'w', 'h', 'rotation', 'blend', 'opacity'] },
+      { title: t('effects'), keys: (LW.effectFields || []).map((f) => f.key) }
     ];
 
     const fieldHtml = (f) => renderField(f, layer);
@@ -703,6 +959,7 @@
         <textarea data-key="${f.key}" rows="3">${escapeHtml(v == null ? '' : v)}</textarea></div>`;
     }
     if (f.type === 'text') {
+      if (f.key === 'url' && layer.source !== 'url') return '';
       return `<div class="field"><label>${label}</label>
         <input type="text" data-key="${f.key}" value="${escapeHtml(v == null ? '' : v)}" /></div>`;
     }
@@ -729,6 +986,20 @@
       return `<div class="field"><label>${label}</label>
         <select data-key="${f.key}">${(f.options || []).map((o) => `<option value="${o.value}" ${String(o.value) === String(v) ? 'selected' : ''}>${t(o.label)}</option>`).join('')}</select></div>`;
     }
+    if (f.type === 'device') {
+      if (layer.source === 'url') return '';
+      const options = [`<option value="">${t('cameraDevice')}</option>`]
+        .concat(cameraDevices.map((d) => `<option value="${escapeHtml(d.deviceId)}" ${layer.deviceId === d.deviceId ? 'selected' : ''}>${escapeHtml(d.label)}</option>`))
+        .join('');
+      return `<div class="field"><label>${label}</label>
+        <div class="file-pick">
+          <select data-key="${f.key}" style="flex:1">${options}</select>
+          <button class="btn icon-only" data-refresh-devices data-i18n-title="refresh" title="${t('refresh')}">
+            <svg class="ico"><use href="#i-loop"/></svg>
+          </button>
+        </div>
+        ${cameraDevices.length ? '' : `<p class="hint">${t('noCameras')}</p>`}</div>`;
+    }
     if (f.type === 'file') {
       const has = !!layer[f.key];
       return `<div class="field"><label>${label}</label>
@@ -749,6 +1020,8 @@
     if (f.unit === '%') return `${Math.round(Number(v) * 100)}%`;
     if (f.unit === '°') return `${Math.round(Number(v))}°`;
     if (f.unit === '×') return `${Number(v).toFixed(2)}×`;
+    if (f.unit === 'x') return `${Number(v).toFixed(1)}×`;
+    if (f.unit === 's') return `${Number(v).toFixed(2)}s`;
     return String(v);
   }
 
@@ -804,6 +1077,11 @@
     });
 
     box.addEventListener('click', async (e) => {
+      if (e.target.closest('[data-refresh-devices]')) {
+        cameraDevices = await LW.listCameras();
+        renderInspector();
+        return;
+      }
       const fileBtn = e.target.closest('[data-file]');
       const clearBtn = e.target.closest('[data-file-clear]');
       const actBtn = e.target.closest('[data-insp-act]');
@@ -912,6 +1190,8 @@
       const k = e.key.toLowerCase();
       if (k === 'b') { state.blackout = !state.blackout; persist(); renderHeader(); syncPreview(false); }
       else if (k === 'f') { state.freeze = !state.freeze; persist(); renderHeader(); syncPreview(false); }
+      else if (k === 'p') { togglePlay(); }
+      else if (k === 'n') { nextCue(false); }
       else if (k === 'g') { state.settings.showGuides = state.settings.showGuides === false; persist(); setGuidesVisible(true); renderAll(); }
       else if (/^[1-9]$/.test(k)) {
         const sc = state.scenes[Number(k) - 1];
@@ -1005,8 +1285,24 @@
           </div>
         </div>
         <div class="insp-section">
+          <h3>${t('sceneTransition')}</h3>
+          <div style="display:flex;gap:8px">
+            <select id="prefTransitionType" style="flex:1">
+              ${LW.scenes.TRANSITIONS.map((k) => `<option value="${k}" ${state.settings.transition.type === k ? 'selected' : ''}>${t(cueTransitionLabel(k))}</option>`).join('')}
+            </select>
+            <input id="prefTransitionDur" type="number" min="0" max="3" step="0.1" value="${state.settings.transition.duration}" style="width:78px" />
+          </div>
+        </div>
+        <div class="insp-section">
+          <h3>${t('webRemote')}</h3>
+          <label class="check"><input type="checkbox" id="prefRemoteEnable" ${state.webremote.enabled ? 'checked' : ''}/><span>${t('remoteEnable')}</span></label>
+          <div class="row"><label>${t('remotePort')}</label><input id="prefRemotePort" type="number" min="1024" max="65535" value="${state.webremote.port}" /></div>
+          <div class="row"><label>${t('remotePin')}</label><input id="prefRemotePin" type="text" maxlength="8" value="${escapeHtml(state.webremote.pin)}" placeholder="1234" /></div>
+          <div id="remoteInfoBox" class="hint" style="margin-top:6px">${t('remoteStopped')}</div>
+        </div>
+        <div class="insp-section">
           <h3>${t('shortcuts')}</h3>
-          <p class="hint">B — ${t('scBlackout')}<br>F — ${t('scFreeze')}<br>G — ${t('scTest')}<br>1…9 — ${t('scScenes')}<br>Esc — ${t('cancel')}</p>
+          <p class="hint">B — ${t('scBlackout')}<br>F — ${t('scFreeze')}<br>P — ${t('play')} / ${t('pause')}<br>N — ${t('next')}<br>G — ${t('scTest')}<br>1…9 — ${t('scScenes')}<br>Esc — ${t('cancel')}</p>
         </div>
         <div class="insp-section">
           <h3>${t('about')}</h3>
@@ -1021,6 +1317,27 @@
         </div>`,
       actions: [{ label: t('ok'), kind: 'primary' }]
     });
+
+    const trType = wrap.querySelector('#prefTransitionType');
+    if (trType) trType.onchange = () => { state.settings.transition.type = trType.value; persist(); };
+    const trDur = wrap.querySelector('#prefTransitionDur');
+    if (trDur) trDur.onchange = () => { state.settings.transition.duration = Math.max(0, Number(trDur.value) || 0); persist(); };
+
+    const en = wrap.querySelector('#prefRemoteEnable');
+    const portEl = wrap.querySelector('#prefRemotePort');
+    const pinEl = wrap.querySelector('#prefRemotePin');
+    if (en) en.onchange = () => { state.webremote.enabled = en.checked; persist(); setTimeout(() => refreshRemoteInfo(wrap), 500); };
+    if (portEl) portEl.onchange = () => {
+      state.webremote.port = Math.min(65535, Math.max(1024, Number(portEl.value) || 7801));
+      persist();
+      setTimeout(() => refreshRemoteInfo(wrap), 600);
+    };
+    if (pinEl) pinEl.onchange = () => {
+      state.webremote.pin = pinEl.value.trim().slice(0, 8);
+      persist();
+      setTimeout(() => refreshRemoteInfo(wrap), 600);
+    };
+    refreshRemoteInfo(wrap);
 
     wrap.querySelectorAll('[data-set-lang]').forEach((b) => {
       b.onclick = () => {
@@ -1079,6 +1396,38 @@
         ]
       });
     };
+  }
+
+  async function refreshRemoteInfo(wrap) {
+    const box = wrap.querySelector('#remoteInfoBox');
+    if (!box) return;
+    if (!bridge || !bridge.remoteInfo) {
+      box.textContent = t('remoteStopped');
+      return;
+    }
+    let info = null;
+    try {
+      info = await bridge.remoteInfo();
+    } catch (e) {
+      info = null;
+    }
+    if (!info || !info.enabled) {
+      box.innerHTML = `<span style="color:var(--ink-300)">${t('remoteStopped')}</span>`;
+      return;
+    }
+    const urls = (info.urls || []).map((u) => {
+      const full = info.pin ? `${u}?pin=${encodeURIComponent(info.pin)}` : u;
+      return `<div style="display:flex;gap:6px;align-items:center;margin-top:5px">
+        <code style="flex:1;font-size:11px;word-break:break-all">${escapeHtml(full)}</code>
+        <button class="btn mini" data-copy="${escapeHtml(full)}">${t('copy')}</button>
+      </div>`;
+    }).join('');
+    box.innerHTML = `<b style="color:#12a15a">${t('remoteRunning')}</b> · :${info.port}<br><span>${t('remoteHint')}</span>${urls || '<br><i>No LAN address found</i>'}`;
+    box.querySelectorAll('[data-copy]').forEach((b) => {
+      b.onclick = () => {
+        if (navigator.clipboard) navigator.clipboard.writeText(b.dataset.copy).then(() => toast(t('copiedUrl'))).catch(() => {});
+      };
+    });
   }
 
   /* ------------------------------------------------------------------ helpers */

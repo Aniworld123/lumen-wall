@@ -6,12 +6,13 @@
 
 **LED Screen Controller Studio · Trung tâm điều khiển màn hình LED**
 
-Layered scene output for LED walls, projector walls and any second display — on **Windows** and **macOS** (Linux too).
+Layered scenes with effects, playlist automation, live camera/NDI sources and a phone remote —
+for LED walls, projector walls and any second display. **Windows**, **macOS** and **Linux**.
 
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-19%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-31%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -26,34 +27,44 @@ Layered scene output for LED walls, projector walls and any second display — o
 ### What it is
 
 LumenWall is a free, open-source desktop app that turns any computer display into a controllable
-LED screen. Build a scene out of building blocks (text, images, video, clocks, countdowns, gradients,
-a simulated LED dot-matrix, test patterns), stack them as layers, then push the result fullscreen to
-one or many displays — the same workflow broadcast operators know from professional live production
-software, but focused only on **screen output** and available on both Windows and macOS.
+LED screen. Build a scene out of building blocks (text, images, video, live camera, clocks,
+countdowns, gradients, a simulated LED dot-matrix, test patterns), stack them as layers with
+effects, then push the result fullscreen to one or many displays — the workflow broadcast operators
+know from professional live production software, focused only on **screen output** and available on
+both Windows and macOS.
 
-No cloud, no account, no subscription. Your configuration is a single JSON file on your machine.
+No cloud, no account, no subscription. Your show is a single JSON file on your machine.
 
 ### Features
 
 | | |
 |---|---|
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
-| **Layered scenes** | Unlimited layers per scene: text, image, video, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
+| **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
+| **Layer effects** | Entrance animations (fade, slide, zoom, wipe, rise) plus continuous animation (pulse, blink, float, sway, Ken Burns, typewriter). |
+| **Scene transitions** | Cross fade, dip to black, wipe or slide between scenes — also driven automatically by the playlist. |
+| **Playlist / timeline** | Cue list with per-cue duration, transition and loop. Auto-advance, next/prev, progress bar, total time. |
+| **Live camera & NDI** | USB capture cards / webcams through `getUserMedia`, or any MJPEG network stream — including the bundled NDI bridge. |
+| **Phone web remote** | Built-in HTTP + SSE server with a touch UI: scenes, playlist transport, blackout, freeze, outputs. Optional PIN. |
 | **True content resolution** | Render at 1920×1080, a custom LED processor resolution (e.g. 512×256) or a tiny 128×64 matrix — independent of the physical monitor. |
 | **Scaling modes** | Fit, fill, stretch, pixel-perfect (integer scaling, no blurry pixels). |
-| **LED dot-matrix layer** | Simulated pixel grid with dot pitch, unlit colour and scrolling marquee — perfect for previewing how text reads on a real LED wall. |
-| **Live typography** | Per-layer font, weight, size, colour, glow, outline, alignment and four scroll directions. |
+| **LED dot-matrix layer** | Simulated pixel grid with dot pitch, unlit colour and scrolling marquee — preview how text reads on a real wall. |
 | **Clock & countdown** | Time zones, 12/24 h, dates, weekday, countdown to a date or a duration with restart. |
 | **Program / Preset model** | Scenes behave like cues: recall them with keys `1`–`9` or assign a fixed scene to one specific output. |
 | **Blackout & freeze** | Instant global blackout (`B`) and hold-frame freeze (`F`) for show safety. |
 | **Network pixel output** | *Experimental*: stream raw RGB frames to an LED processor over the LAN with **DDP** or **Art-Net**. |
 | **Bilingual UI** | English and Tiếng Việt, switchable at runtime. |
 | **Two themes** | Orange & white for the office, dark "stage" theme for the booth. |
-| **Portable config** | Export / import the whole show as JSON. |
 
 <div align="center">
-<img src="docs/screenshot-matrix.png" width="49%" alt="LED matrix layer" />
-<img src="docs/screenshot-dark-vi.png" width="49%" alt="Dark stage theme, Vietnamese UI" />
+<img src="docs/screenshot-playlist.png" width="49%" alt="Playlist with cues and auto advance" />
+<img src="docs/screenshot-effects.png" width="49%" alt="Layer effects inspector" />
+</div>
+
+<div align="center">
+<img src="docs/screenshot-live-source.png" width="49%" alt="Live MJPEG/NDI source on an output" />
+<img src="docs/screenshot-remote-vi.png" width="24%" alt="Phone web remote (Vietnamese)" />
+<img src="docs/screenshot-remote-en.png" width="24%" alt="Phone web remote (English)" />
 </div>
 
 ### Installation
@@ -65,7 +76,7 @@ Grab the latest file from [Releases](../../releases):
 | OS | File |
 |---|---|
 | Windows | `LumenWall-Setup-<version>.exe` (installer) or `LumenWall-<version>.exe` (portable) |
-| macOS | `LumenWall-<version>.dmg` (Intel + Apple Silicon) |
+| macOS | `LumenWall-<version>.dmg` (Apple Silicon and Intel) |
 | Linux | `LumenWall-<version>.AppImage` |
 
 > macOS: if the app is not notarised on your machine, right-click the app → **Open** the first time.
@@ -94,23 +105,70 @@ npm run dist:linux  # Linux    (AppImage)
 3. Pick a **content resolution** that matches your wall (or leave 1920 × 1080).
 4. Press **ON** next to the output — a fullscreen output window opens on that display.
 5. In the **Layers** strip, add a `Text` layer and type your message in the Inspector on the right.
-6. Add a `Clock`, `Countdown` or `LED matrix` layer for the rest of the wall.
-7. Save the arrangement as a new **Scene**, and recall it later with `1`–`9`.
+6. Open **Effects** in the Inspector to add an entrance animation or a pulse.
+7. Switch the left panel to **Playlist**, add your scenes as cues, press **Play**.
+8. Open **Settings → Web remote**, enable it and open the shown address on your phone.
 
 ### Concepts
 
 **Program scene** — the scene currently on air. Outputs set to *Follow program* mirror it instantly.
 Any output can instead be locked to a specific scene (useful for a permanent logo board).
 
-**Layers** — drawn bottom → top. Each layer has position/size in percent, rotation, opacity and blend
-mode, so the same scene renders correctly at 128×64 and at 4K.
+**Layers** — drawn bottom → top. Each layer has position/size in percent, rotation, opacity, blend
+mode and effects, so the same scene renders correctly at 128×64 and at 4K.
 
-**Content resolution** — the internal render resolution of an output. The window then scales that
-canvas with the selected scaling mode. Use a *pixel-perfect* integer scale when the LED processor
-expects 1:1 pixels.
+**Effects** — *Entrance* animates a layer when its scene is recalled; *Animation* loops forever
+(pulse, blink, float, sway, Ken Burns, typewriter). Both are pure canvas, so preview and output match.
 
-**Blackout / Freeze** — blackout paints the whole output black; freeze holds the last rendered frame
-(useful while editing the next cue).
+**Playlist** — the show runner. Each cue points at a scene and carries a duration and a transition.
+When it is playing, cues advance by themselves and stop or loop at the end.
+
+**Live sources** — `Camera` layer with *Camera / capture card* (any UVC device, e.g. HDMI capture)
+or *Network stream (MJPEG)* for IP cameras, ffmpeg restreams and the bundled NDI bridge.
+
+**Content resolution** — the internal render resolution of an output. The window scales that canvas
+with the selected scaling mode. Use *pixel-perfect* integer scaling when the LED processor expects
+1:1 pixels.
+
+### Playlist / timeline
+
+| Control | Action |
+|---|---|
+| ▶ / ⏸ | Start or pause the show (key `P`) |
+| ⏮ / ⏭ | Previous / next cue (key `N` for next) |
+| loop button | Loop the whole list or stop after the last cue |
+| duration field | Seconds the cue stays on air |
+| transition button | Cycle cut / cross fade / dip / wipe / slide for that cue |
+
+### Live camera, capture cards and NDI
+
+**Capture card / webcam** — add a `Camera` layer → Source *Camera / capture card* → pick the device.
+The app asks macOS/Windows for camera permission the first time.
+
+**NDI** — NDI is a licensed SDK and is *not* bundled. The optional bridge in `tools/` re-publishes an
+NDI source as MJPEG that the `Camera` layer understands:
+
+```bash
+npm i grandiose jpeg-js          # grandiose needs the NDI runtime installed on this machine
+node tools/ndi-bridge.js --list  # find sources
+node tools/ndi-bridge.js --source "STUDIO (Camera 1)" --port 8089 --fps 15
+```
+
+Then, in LumenWall: `Camera` layer → Source **Network stream (MJPEG)** →
+`http://127.0.0.1:8089/stream.mjpg`
+
+No NDI runtime at hand? `node tools/ndi-bridge.js --test` serves a generated test pattern so you can
+check the whole path first.
+
+### Phone web remote
+
+Settings → **Web remote** → enable, pick a port (default `7801`) and an optional access code.
+
+* The server listens on `0.0.0.0`, so the phone just needs to be on the same Wi-Fi.
+* The remote shows the current program, a scene grid, playlist transport, blackout/freeze and
+  output on/off switches — updates arrive instantly over Server-Sent Events.
+* Add the address to your phone's home screen for a full-screen app feel.
+* If the page does not load, allow the app through your firewall (Windows asks on first run).
 
 ### Keyboard shortcuts
 
@@ -118,6 +176,8 @@ expects 1:1 pixels.
 |---|---|
 | `B` | Blackout on / off |
 | `F` | Freeze on / off |
+| `P` | Play / pause the playlist |
+| `N` | Next cue |
 | `G` | Toggle preview guides |
 | `1` … `9` | Recall scene 1–9 |
 | `Esc` | Deselect layer / leave output fullscreen |
@@ -128,12 +188,12 @@ expects 1:1 pixels.
 
 Open an output → **Network output**:
 
-* **DDP** (default port `4048`) — header + raw 8-bit RGB. Best for large pixel walls; one packet carries the whole frame.
-* **Art-Net** (default port `6454`) — `ArtDMX` packets, 170 RGB pixels per universe, universes increment from the configured start universe.
+* **DDP** (default port `4048`) — header + raw 8-bit RGB. Best for large pixel walls.
+* **Art-Net** (default port `6454`) — `ArtDMX` packets, 170 RGB pixels per universe.
 
 Frames are sampled from the rendered canvas at the configured stream size and frame rate (keep it
-small: 128×64 at 20 fps is a good starting point). This is a convenience feature; verify timings with
-your processor's documentation and use a dedicated network for shows.
+small: 128×64 at 20 fps is a good starting point). Verify timings with your processor's
+documentation and use a dedicated network for shows.
 
 ### Configuration file
 
@@ -149,21 +209,25 @@ your processor's documentation and use a dedicated network for shows.
 
 ```
 src/
-├── main/                 Electron main process
-│   ├── main.js           windows, displays, IPC, power management
-│   ├── preload.js        contextBridge API (no node in the renderer)
-│   ├── store.js          debounced JSON persistence
-│   └── net-output.js     DDP / Art-Net pixel sender
+├── main/                      Electron main process
+│   ├── main.js                windows, displays, IPC, permissions, power management
+│   ├── preload.js             contextBridge API (no node in the renderer)
+│   ├── store.js               debounced JSON persistence
+│   ├── net-output.js          DDP / Art-Net pixel sender
+│   ├── web-remote.js          dependency-free HTTP + SSE phone remote
+│   └── remote-page.html       the touch UI served to phones
 └── renderer/
-    ├── control.html/.css/.js   operator surface
-    ├── output.html/.css/.js    fullscreen output renderer
+    ├── control.html/.css/.js  operator surface (scenes, playlist, inspector)
+    ├── output.html/.css/.js   fullscreen output renderer
     └── js/
-        ├── compositor.js  canvas layer engine (shared by preview + output)
-        ├── scenes.js      layer factories, defaults, inspector schemas
-        └── i18n.js        English / Vietnamese strings
+        ├── compositor.js      canvas engine: layers, effects, transitions, live sources
+        ├── scenes.js          layer factories, defaults, inspector schemas
+        └── i18n.js            English / Vietnamese strings
+tools/
+└── ndi-bridge.js              optional NDI → MJPEG bridge (also serves a test pattern)
 scripts/
-├── check.js              syntax + asset + brand-safety scan
-└── smoke-test.js         headless jsdom test of both renderers
+├── check.js                   syntax + asset + brand-safety scan
+└── smoke-test.js              31 headless checks (jsdom + real HTTP remote server)
 ```
 
 ### Development
@@ -171,19 +235,23 @@ scripts/
 ```bash
 npm start          # run the app
 npm run dev        # run with DevTools
-npm run verify     # static checks + headless smoke tests (19 checks)
+npm run verify     # static checks + headless smoke tests (31 checks)
+npm run bridge     # NDI bridge / test pattern helper
 ```
 
-The renderer is plain ES5-era JavaScript on purpose: no bundler, no build step, `npm start` always
-works and the output windows load instantly.
+The renderer is plain JavaScript on purpose: no bundler, no build step, `npm start` always works and
+output windows load instantly.
 
 ### Roadmap
 
-- [ ] Playlist/timeline with automatic cue advance
-- [ ] NDI / webcam source layer
+- [x] Layer effects and scene transitions
+- [x] Playlist with automatic cue advance
+- [x] Camera / capture card / NDI sources
+- [x] Phone web remote
 - [ ] Multi-machine sync (one control surface, many players)
 - [ ] Art-Net input to drive layers from a lighting console
 - [ ] Saved output presets per venue
+- [ ] Timeline view with overlapping cues
 
 ### Contributing
 
@@ -195,7 +263,8 @@ UI bilingual (add the string to both `en` and `vi` in `src/renderer/js/i18n.js`)
 [MIT](LICENSE) © 2026 LumenWall contributors.
 
 > LumenWall is an independent project. It is not affiliated with, endorsed by, or derived from any
-> commercial broadcast software vendor.
+> commercial broadcast software vendor. NDI is a trademark of its respective owner; NDI support here
+> is an optional, user-installed bridge.
 
 ---
 
@@ -204,35 +273,37 @@ UI bilingual (add the string to both `en` and `vi` in `src/renderer/js/i18n.js`)
 ### Giới thiệu
 
 LumenWall là phần mềm mã nguồn mở, miễn phí, biến bất kỳ màn hình máy tính nào thành màn hình LED có
-thể điều khiển được. Bạn dựng một kịch bản (scene) từ nhiều thành phần: chữ, hình ảnh, video, đồng hồ,
-đếm ngược, chuyển màu, ma trận LED mô phỏng, mẫu kiểm tra — xếp chúng thành các lớp, rồi đẩy toàn màn
-hình ra một hoặc nhiều màn hình. Quy trình quen thuộc của các phần mềm sự kiện chuyên nghiệp, nhưng chỉ
-tập trung vào **xuất màn hình**, chạy được trên cả Windows và macOS.
+thể điều khiển được. Bạn dựng kịch bản từ nhiều thành phần — chữ, hình ảnh, video, **camera trực tiếp**,
+đồng hồ, đếm ngược, chuyển màu, ma trận LED mô phỏng, mẫu kiểm tra — xếp thành các lớp có hiệu ứng, rồi
+đẩy toàn màn hình ra một hoặc nhiều màn hình. Đúng quy trình của phần mềm sự kiện chuyên nghiệp, nhưng
+chỉ tập trung vào **xuất màn hình**, chạy trên cả Windows và macOS.
 
-Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ cấu hình là một tệp JSON trên máy bạn.
+Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chương trình là một tệp JSON trên máy bạn.
 
 ### Tính năng
 
 | | |
 |---|---|
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
-| **Kịch bản nhiều lớp** | Không giới hạn số lớp: chữ, hình, video, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. Đổi thứ tự, hòa trộn, xoay, đổi độ mờ. |
-| **Độ phân giải nội dung thật** | Render ở 1920×1080, ở độ phân giải bộ xử lý LED (ví dụ 512×256) hay ma trận 128×64 — độc lập với màn hình vật lý. |
-| **Cách hiển thị** | Vừa khung, đầy khung, kéo giãn, hoặc đúng điểm ảnh (phóng theo số nguyên, không nhoè). |
-| **Lớp ma trận LED** | Mô phỏng lưới điểm ảnh với cỡ điểm, màu LED tắt và chữ chạy — xem trước cảm giác chữ trên màn LED thật. |
-| **Chữ động** | Phông, độ đậm, cỡ, màu, phát sáng, viền, căn lề và 4 hướng cuộn cho từng lớp. |
-| **Đồng hồ & đếm ngược** | Múi giờ, 12/24 giờ, ngày, thứ, đếm ngược tới thời điểm hoặc theo thời lượng, có nút chạy lại. |
-| **Chương trình / kịch bản** | Kịch bản như các cue: gọi bằng phím `1`–`9` hoặc gán cố định cho một đầu ra. |
-| **Tắt màn hình & đóng băng** | Tắt toàn bộ đầu ra (`B`) và giữ khung hình (`F`) để an toàn khi diễn ra sự kiện. |
-| **Xuất điểm ảnh qua mạng** | *Thử nghiệm*: truyền khung RGB thô tới bộ xử lý LED qua LAN bằng **DDP** hoặc **Art-Net**. |
-| **Song ngữ** | Anh và Tiếng Việt, đổi ngay trong lúc chạy. |
-| **Hai giao diện** | Cam & trắng cho văn phòng, tối "sân khấu" cho phòng điều khiển. |
-| **Cấu hình di động** | Xuất / nhập toàn bộ chương trình dưới dạng JSON. |
+| **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
+| **Hiệu ứng lớp** | Hiệu ứng xuất hiện (mờ dần, trượt, phóng to, lau, nổi lên) và chuyển động lặp (nhấp nháy, chớp tắt, bồng bềnh, lắc lư, Ken Burns, đánh máy). |
+| **Chuyển cảnh** | Chuyển mờ, mờ về đen, lau, trượt giữa các kịch bản — playlist cũng tự chạy các chuyển cảnh này. |
+| **Danh sách phát (playlist)** | Danh sách cue với thời lượng, chuyển cảnh và lặp. Tự chuyển cue, cue trước/sau, thanh tiến trình, tổng thời lượng. |
+| **Camera & NDI** | Card thu hình / webcam qua `getUserMedia`, hoặc luồng MJPEG qua mạng — kể cả cầu nối NDI kèm sẵn. |
+| **Điều khiển bằng điện thoại** | Máy chủ HTTP + SSE tích hợp: chọn kịch bản, chạy playlist, tắt màn hình, đóng băng, bật/tắt đầu ra. Có mã PIN. |
+| **Độ phân giải nội dung thật** | Render ở 1920×1080, độ phân giải bộ xử lý LED (512×256) hay ma trận 128×64 — độc lập với màn hình vật lý. |
+| **Cách hiển thị** | Vừa khung, đầy khung, kéo giãn, hoặc đúng điểm ảnh (phóng số nguyên, không nhoè). |
+| **Lớp ma trận LED** | Mô phỏng lưới điểm ảnh với cỡ điểm, màu LED tắt và chữ chạy. |
+| **Đồng hồ & đếm ngược** | Múi giờ, 12/24 giờ, ngày, thứ, đếm ngược tới thời điểm hoặc theo thời lượng. |
+| **Chương trình / kịch bản** | Gọi kịch bản bằng phím `1`–`9` hoặc gán cố định cho một đầu ra. |
+| **Tắt màn hình & đóng băng** | Tắt toàn bộ đầu ra (`B`), giữ khung hình (`F`). |
+| **Xuất điểm ảnh qua mạng** | *Thử nghiệm*: truyền RGB thô tới bộ xử lý LED bằng **DDP** hoặc **Art-Net**. |
+| **Song ngữ & hai giao diện** | Anh / Việt đổi ngay khi chạy; giao diện cam–trắng và giao diện tối cho phòng điều khiển. |
 
 ### Cài đặt
 
-**Cách A — bản cài sẵn** (khuyến nghị): tải tệp mới nhất trong mục
-[Releases](../../releases) — Windows `.exe`, macOS `.dmg`, Linux `.AppImage`.
+**Cách A — bản cài sẵn**: tải tệp mới nhất trong [Releases](../../releases) — Windows `.exe`,
+macOS `.dmg`, Linux `.AppImage`.
 
 **Cách B — chạy từ mã nguồn** (Node.js 20+):
 
@@ -243,23 +314,57 @@ npm install
 npm start
 ```
 
-Tự tạo bộ cài:
-
-```bash
-npm run dist:win    # Windows (bộ cài NSIS + bản portable)
-npm run dist:mac    # macOS (dmg + zip) — phải chạy trên máy macOS
-npm run dist:linux  # Linux (AppImage)
-```
+Tự tạo bộ cài: `npm run dist:win`, `npm run dist:mac` (phải chạy trên macOS), `npm run dist:linux`.
 
 ### Bắt đầu nhanh
 
 1. Cắm bộ xử lý LED hoặc máy chiếu như một màn hình phụ.
-2. Mở LumenWall → bảng **Đầu ra** đã có sẵn một đầu ra gán vào màn hình.
-3. Chọn **độ phân giải nội dung** đúng với màn LED (hoặc để 1920 × 1080).
+2. Mở LumenWall → bảng **Đầu ra** đã có sẵn một đầu ra.
+3. Chọn **độ phân giải nội dung** đúng với màn LED.
 4. Bấm **ON** cạnh đầu ra — cửa sổ xuất toàn màn hình mở trên màn hình đó.
-5. Trong dải **Lớp**, thêm lớp `Chữ` và nhập nội dung ở bảng **Thuộc tính** bên phải.
-6. Thêm lớp `Đồng hồ`, `Đếm ngược` hoặc `Ma trận LED` cho phần còn lại.
-7. Lưu bố cục thành **Kịch bản** mới và gọi lại bằng phím `1`–`9`.
+5. Trong dải **Lớp**, thêm lớp `Chữ` và nhập nội dung ở bảng **Thuộc tính**.
+6. Mở mục **Hiệu ứng** trong bảng Thuộc tính để thêm chuyển động.
+7. Chuyển bảng trái sang **Danh sách phát**, thêm các kịch bản thành cue rồi bấm **Chạy**.
+8. Mở **Cài đặt → Điều khiển qua web**, bật lên và mở địa chỉ hiển thị trên điện thoại.
+
+### Playlist / timeline
+
+| Nút | Tác dụng |
+|---|---|
+| ▶ / ⏸ | Chạy hoặc tạm dừng chương trình (phím `P`) |
+| ⏮ / ⏭ | Cue trước / cue sau (phím `N` cho cue sau) |
+| nút lặp | Lặp toàn bộ danh sách hoặc dừng ở cue cuối |
+| ô thời lượng | Số giây cue giữ trên màn hình |
+| nút chuyển cảnh | Đổi kiểu: cắt / chuyển mờ / mờ về đen / lau / trượt |
+
+### Camera, card thu hình và NDI
+
+**Card thu hình / webcam** — thêm lớp `Camera` → Nguồn *Camera / card thu hình* → chọn thiết bị.
+Lần đầu macOS/Windows sẽ hỏi quyền truy cập camera.
+
+**NDI** — NDI là SDK có bản quyền nên **không** đi kèm dự án. Cầu nối trong `tools/` sẽ chuyển một
+nguồn NDI thành luồng MJPEG để lớp `Camera` hiển thị:
+
+```bash
+npm i grandiose jpeg-js          # grandiose cần bộ NDI runtime trên máy này
+node tools/ndi-bridge.js --list  # liệt kê nguồn
+node tools/ndi-bridge.js --source "STUDIO (Camera 1)" --port 8089 --fps 15
+```
+
+Sau đó trong LumenWall: lớp `Camera` → Nguồn **Luồng mạng (MJPEG)** →
+`http://127.0.0.1:8089/stream.mjpg`
+
+Chưa có NDI? Chạy `node tools/ndi-bridge.js --test` để phát mẫu kiểm tra và thử toàn bộ đường truyền.
+
+### Điều khiển bằng điện thoại
+
+Cài đặt → **Điều khiển qua web** → bật, chọn cổng (mặc định `7801`), đặt mã truy cập nếu cần.
+
+* Máy chủ lắng nghe trên `0.0.0.0`, điện thoại chỉ cần chung mạng Wi-Fi.
+* Điện thoại hiển thị chương trình hiện tại, lưới kịch bản, điều khiển playlist, tắt màn hình, đóng
+  băng và bật/tắt từng đầu ra — cập nhật tức thời qua Server-Sent Events.
+* Thêm địa chỉ vào màn hình chính của điện thoại để dùng như ứng dụng toàn màn hình.
+* Nếu không mở được, hãy cho phép ứng dụng đi qua tường lửa (Windows sẽ hỏi lần đầu).
 
 ### Phím tắt
 
@@ -267,6 +372,8 @@ npm run dist:linux  # Linux (AppImage)
 |---|---|
 | `B` | Bật / tắt màn hình |
 | `F` | Bật / tắt đóng băng |
+| `P` | Chạy / tạm dừng playlist |
+| `N` | Cue tiếp theo |
 | `G` | Bật / tắt lưới căn chỉnh |
 | `1` … `9` | Gọi kịch bản 1–9 |
 | `Esc` | Bỏ chọn lớp / thoát toàn màn hình |
@@ -275,13 +382,8 @@ npm run dist:linux  # Linux (AppImage)
 
 ### Xuất qua mạng (thử nghiệm)
 
-Mở một đầu ra → **Xuất qua mạng**:
-
-* **DDP** (cổng mặc định `4048`) — phần đầu gói + RGB 8-bit thô, phù hợp màn LED lớn.
-* **Art-Net** (cổng mặc định `6454`) — gói `ArtDMX`, 170 điểm ảnh RGB mỗi universe.
-
-Khung hình được lấy mẫu từ canvas theo kích thước và tốc độ đã đặt (nên để nhỏ: 128×64 ở 20 fps).
-Đây là tính năng tiện lợi — hãy kiểm tra lại với tài liệu của bộ xử lý LED và dùng mạng riêng khi diễn.
+Mở một đầu ra → **Xuất qua mạng**: **DDP** (cổng `4048`) hoặc **Art-Net** (cổng `6454`, 170 điểm ảnh
+RGB mỗi universe). Nên để kích thước nhỏ (128×64 ở 20 fps) và dùng mạng riêng khi diễn.
 
 ### Tệp cấu hình
 
@@ -296,14 +398,14 @@ Khung hình được lấy mẫu từ canvas theo kích thước và tốc độ
 ```bash
 npm start          # chạy ứng dụng
 npm run dev        # chạy kèm DevTools
-npm run verify     # kiểm tra tĩnh + 19 bài kiểm thử headless
+npm run verify     # kiểm tra tĩnh + 31 bài kiểm thử headless
+npm run bridge     # cầu nối NDI / mẫu kiểm tra
 ```
-
-Phần giao diện cố ý viết bằng JavaScript thuần, không cần bundler — `npm start` là chạy được ngay.
 
 ### Giấy phép
 
 [MIT](LICENSE) © 2026 LumenWall contributors.
 
 > LumenWall là dự án độc lập, không liên kết, không được bảo trợ và không bắt nguồn từ bất kỳ hãng
-> phần mềm phát sóng thương mại nào.
+> phần mềm phát sóng thương mại nào. NDI là thương hiệu của chủ sở hữu tương ứng; phần hỗ trợ NDI ở
+> đây chỉ là cầu nối tùy chọn do người dùng tự cài đặt.

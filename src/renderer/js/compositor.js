@@ -1,19 +1,22 @@
 /*
  * LumenWall - scene compositor
  * Canvas based layer renderer shared by the control preview and the output windows.
+ * Includes layer effects (in / loop), scene transitions and live camera sources.
  * MIT License.
  */
 (function () {
   'use strict';
   const LW = (window.LW = window.LW || {});
 
-  const imageCache = new Map();
-  const videoCache = new Map();
+  const imageCache = new Map();   // src -> HTMLImageElement (also used for MJPEG streams)
+  const videoCache = new Map();   // src -> HTMLVideoElement
+  const cameraCache = new Map();  // deviceId -> { video, stream, error }
   const matrixCache = new Map();
 
-  function clamp(v, a, b) {
-    return Math.min(b, Math.max(a, v));
-  }
+  const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
+  const lerp = (a, b, p) => a + (b - a) * p;
+  const easeOut = (p) => 1 - Math.pow(1 - p, 3);
+  const easeInOut = (p) => (p < 0.5 ? 4 * p * p * p : 1 - Math.pow(-2 * p + 2, 3) / 2);
 
   function hexToRgb(hex) {
     const h = String(hex || '#000').replace('#', '');
@@ -31,11 +34,55 @@
   }
 
   function layerBox(layer, W, H) {
-    const x = (layer.x == null ? 0 : layer.x) * W;
-    const y = (layer.y == null ? 0 : layer.y) * H;
-    const w = (layer.w == null ? 1 : layer.w) * W;
-    const h = (layer.h == null ? 1 : layer.h) * H;
-    return { x, y, w, h };
+    return {
+      x: (layer.x == null ? 0 : layer.x) * W,
+      y: (layer.y == null ? 0 : layer.y) * H,
+      w: (layer.w == null ? 1 : layer.w) * W,
+      h: (layer.h == null ? 1 : layer.h) * H
+    };
+  }
+
+  function drawFitted(ctx, source, box, fit) {
+    const sw = source.videoWidth || source.naturalWidth || source.width;
+    const sh = source.videoHeight || source.naturalHeight || source.height;
+    if (!sw || !sh) return;
+    let w = box.w;
+    let h = box.h;
+    let dx = box.x;
+    let dy = box.y;
+    if (fit === 'contain' || fit === 'cover') {
+      const scale = fit === 'contain'
+        ? Math.min(box.w / sw, box.h / sh)
+        : Math.max(box.w / sw, box.h / sh);
+      w = sw * scale;
+      h = sh * scale;
+      dx = box.x + (box.w - w) / 2;
+      dy = box.y + (box.h - h) / 2;
+      ctx.save();
+      ctx.beginPath();
+      ctx.rect(box.x, box.y, box.w, box.h);
+      ctx.clip();
+    }
+    ctx.drawImage(source, dx, dy, w, h);
+    if (fit === 'contain' || fit === 'cover') ctx.restore();
+  }
+
+  function drawPlaceholder(ctx, box, label) {
+    ctx.save();
+    ctx.fillStyle = '#120b05';
+    ctx.fillRect(box.x, box.y, box.w, box.h);
+    ctx.strokeStyle = 'rgba(255,107,0,0.45)';
+    ctx.lineWidth = Math.max(1, box.h / 260);
+    ctx.setLineDash([box.h / 40, box.h / 60]);
+    ctx.strokeRect(box.x + 2, box.y + 2, box.w - 4, box.h - 4);
+    ctx.setLineDash([]);
+    const size = Math.min(box.w, box.h) * 0.09;
+    ctx.fillStyle = 'rgba(255,178,122,0.85)';
+    ctx.font = `700 ${Math.max(9, size)}px system-ui, sans-serif`;
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText(label, box.x + box.w / 2, box.y + box.h / 2);
+    ctx.restore();
   }
 
   /* ------------------------------------------------------------------ *
@@ -117,14 +164,14 @@
             for (let k = -1; k <= Math.ceil(box.w / span) + 1; k++) {
               const x = box.x + k * span - off;
               if (x > box.x + box.w) break;
-              drawString(ctx, line, x, drawY);
+              drawString(line, x, drawY);
             }
           } else {
             const off = t % span;
             for (let k = Math.ceil(box.w / span) + 1; k >= -1; k--) {
               const x = box.x + box.w - k * span + off - metrics.width;
               if (x + metrics.width < box.x) break;
-              drawString(ctx, line, x, drawY);
+              drawString(line, x, drawY);
             }
           }
         } else if (scrolling === 'up' || scrolling === 'down') {
@@ -132,33 +179,26 @@
           const t = (now / 1000) * speed;
           const dir = scrolling === 'up' ? -1 : 1;
           const off = (t % span) * dir;
-          const y = scrolling === 'up'
-            ? drawY + off
-            : drawY - off;
-          const x = alignX(ctx, line, box, align, metrics.width);
-          drawString(ctx, line, x, y);
-          const y2 = y + span * dir;
-          drawString(ctx, line, x, y2);
-          drawString(ctx, line, x, y - span * dir);
+          const y = drawY + off;
+          const x = alignX(line, align, box, metrics.width);
+          drawString(line, x, y);
+          drawString(line, x, y + span * dir);
+          drawString(line, x, y - span * dir);
         } else {
-          drawString(ctx, line, alignX(ctx, line, box, align, metrics.width), drawY);
+          drawString(line, alignX(line, align, box, metrics.width), drawY);
         }
       });
       ctx.restore();
 
-      function drawString(c, str, x, y) {
-        if (l.strokeWidth) c.strokeText(str, x, y);
-        c.fillText(str, x, y);
+      function drawString(str, x, y) {
+        if (l.strokeWidth) ctx.strokeText(str, x, y);
+        ctx.fillText(str, x, y);
       }
     },
 
     clock(ctx, l, box, now, W, H) {
       const d = new Date(now);
-      const opts = {
-        hour: '2-digit',
-        minute: '2-digit',
-        hour12: !!l.hour12
-      };
+      const opts = { hour: '2-digit', minute: '2-digit', hour12: !!l.hour12 };
       if (l.showSeconds !== false) opts.second = '2-digit';
       let time;
       try {
@@ -195,7 +235,6 @@
         const target = new Date(l.target || Date.now()).getTime();
         remain = Math.max(0, target - now);
       }
-      if (l.paused && l._pausedAt) remain = l._frozenRemain || remain;
       const total = Math.floor(remain / 1000);
       const days = Math.floor(total / 86400);
       const hh = Math.floor((total % 86400) / 3600);
@@ -242,6 +281,90 @@
       if (v.paused) v.play().catch(() => {});
       if (v.readyState < 2) return;
       drawFitted(ctx, v, box, l.fit || 'cover');
+    },
+
+    /*
+     * Live source layer.
+     *   source = 'device' -> USB capture card / webcam through getUserMedia
+     *   source = 'url'    -> any MJPEG stream (e.g. the bundled NDI bridge,
+     *                        IP cameras, ffmpeg restreams)
+     */
+    camera(ctx, l, box) {
+      const fit = l.fit || 'cover';
+      const mirror = !!l.mirror;
+      const paint = (source) => {
+        if (!source) return;
+        ctx.save();
+        if (mirror) {
+          ctx.translate(box.x * 2 + box.w, 0);
+          ctx.scale(-1, 1);
+        }
+        drawFitted(ctx, source, box, fit);
+        ctx.restore();
+      };
+
+      if (l.source === 'url') {
+        if (!l.url) {
+          drawPlaceholder(ctx, box, 'NETWORK SOURCE');
+          return;
+        }
+        let img = imageCache.get(l.url);
+        if (!img) {
+          img = new Image();
+          img.onload = () => imageCache.set(l.url, img);
+          img.onerror = () => imageCache.delete(l.url);
+          img.src = l.url;
+          imageCache.set(l.url, img);
+          drawPlaceholder(ctx, box, 'CONNECTING…');
+          return;
+        }
+        if (!img.complete || !img.naturalWidth) {
+          drawPlaceholder(ctx, box, 'CONNECTING…');
+          return;
+        }
+        paint(img);
+        return;
+      }
+
+      const key = l.deviceId || 'default';
+      let entry = cameraCache.get(key);
+      if (!entry) {
+        entry = { video: null, stream: null, error: null };
+        cameraCache.set(key, entry);
+        if (navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+          const constraints = {
+            audio: false,
+            video: l.deviceId
+              ? { deviceId: { exact: l.deviceId }, width: { ideal: 1920 }, height: { ideal: 1080 } }
+              : { width: { ideal: 1920 }, height: { ideal: 1080 } }
+          };
+          navigator.mediaDevices.getUserMedia(constraints)
+            .then((stream) => {
+              const v = document.createElement('video');
+              v.srcObject = stream;
+              v.muted = true;
+              v.playsInline = true;
+              v.autoplay = true;
+              v.play().catch(() => {});
+              entry.stream = stream;
+              entry.video = v;
+            })
+            .catch((err) => {
+              entry.error = err && err.name ? err.name : 'error';
+            });
+        } else {
+          entry.error = 'unsupported';
+        }
+      }
+      if (entry.error) {
+        drawPlaceholder(ctx, box, `CAMERA ${entry.error}`.toUpperCase());
+        return;
+      }
+      if (!entry.video || entry.video.readyState < 2) {
+        drawPlaceholder(ctx, box, 'CAMERA');
+        return;
+      }
+      paint(entry.video);
     },
 
     pattern(ctx, l, box) {
@@ -353,35 +476,52 @@
     }
   };
 
-  function alignX(ctx, line, box, align, w) {
+  function alignX(line, align, box, w) {
     if (align === 'left') return box.x;
     if (align === 'right') return box.x + box.w - w;
     return box.x + (box.w - w) / 2;
   }
 
-  function drawFitted(ctx, source, box, fit) {
-    const sw = source.videoWidth || source.naturalWidth || source.width;
-    const sh = source.videoHeight || source.naturalHeight || source.height;
-    if (!sw || !sh) return;
-    let w = box.w;
-    let h = box.h;
-    let dx = box.x;
-    let dy = box.y;
-    if (fit === 'contain' || fit === 'cover') {
-      const scale = fit === 'contain'
-        ? Math.min(box.w / sw, box.h / sh)
-        : Math.max(box.w / sw, box.h / sh);
-      w = sw * scale;
-      h = sh * scale;
-      dx = box.x + (box.w - w) / 2;
-      dy = box.y + (box.h - h) / 2;
-      ctx.save();
-      ctx.beginPath();
-      ctx.rect(box.x, box.y, box.w, box.h);
-      ctx.clip();
+  /* ------------------------------------------------------------------ *
+   * Layer effects
+   * ------------------------------------------------------------------ */
+  function computeEffect(layer, age) {
+    const out = { alpha: 1, tx: 0, ty: 0, scale: 1, wipe: null, text: null };
+    const amount = layer.effectAmount == null ? 0.6 : Number(layer.effectAmount);
+    const speed = layer.effectSpeed == null ? 1 : Number(layer.effectSpeed);
+
+    const inDur = layer.effectInDur == null ? 0.7 : Number(layer.effectInDur);
+    const inKind = layer.effectIn || 'none';
+    if (inKind !== 'none' && inDur > 0 && age < inDur * 4) {
+      const raw = clamp(age / inDur, 0, 1);
+      const p = easeOut(raw);
+      switch (inKind) {
+        case 'fade': out.alpha *= p; break;
+        case 'slideUp': out.ty += (1 - p) * 0.35; break;
+        case 'slideDown': out.ty -= (1 - p) * 0.35; break;
+        case 'slideLeft': out.tx += (1 - p) * 0.35; break;
+        case 'slideRight': out.tx -= (1 - p) * 0.35; break;
+        case 'zoom': out.scale *= lerp(0.8, 1, p); out.alpha *= p; break;
+        case 'wipe': out.wipe = p; break;
+        case 'rise': out.alpha *= p; out.ty += (1 - p) * 0.2; out.scale *= lerp(0.92, 1, p); break;
+        default: break;
+      }
     }
-    ctx.drawImage(source, dx, dy, w, h);
-    if (fit === 'contain' || fit === 'cover') ctx.restore();
+
+    const loop = layer.effectLoop || 'none';
+    if (loop !== 'none') {
+      const ph = age * speed * 2 * Math.PI;
+      switch (loop) {
+        case 'pulse': out.alpha *= 1 - amount * (0.5 - 0.5 * Math.cos(ph)); break;
+        case 'blink': out.alpha *= Math.sin(ph) > 0 ? 1 : 1 - amount; break;
+        case 'float': out.ty += Math.sin(ph) * amount * 0.05; break;
+        case 'kenburns': out.scale *= 1 + amount * 0.18 * (0.5 + 0.5 * Math.sin(ph * 0.35)); break;
+        case 'sway': out.tx += Math.sin(ph * 0.5) * amount * 0.03; break;
+        case 'typewriter': out.typewriter = age * (2 + amount * 24); break;
+        default: break;
+      }
+    }
+    return out;
   }
 
   /* ------------------------------------------------------------------ *
@@ -392,11 +532,14 @@
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d', { alpha: false });
       this.scene = null;
-      this.options = { blackout: false, freeze: false, brightness: 1, guides: false };
+      this.options = { blackout: false, freeze: false, brightness: 1 };
       this.width = canvas.width;
       this.height = canvas.height;
       this._raf = null;
       this._frozenAt = null;
+      this._layerClock = new Map();
+      this._prevCanvas = null;
+      this._transition = null;
       this.fps = 0;
       this._frames = 0;
       this._fpsAt = performance.now();
@@ -408,10 +551,29 @@
       this.height = Math.max(2, Math.round(h));
       if (this.canvas.width !== this.width) this.canvas.width = this.width;
       if (this.canvas.height !== this.height) this.canvas.height = this.height;
+      this._transition = null;
     }
 
-    setScene(scene) {
+    /**
+     * Switch scene, optionally with a transition.
+     * @param {object} scene
+     * @param {{transition?:{type:string,duration:number}}} [options]
+     */
+    setScene(scene, options) {
+      const transition = options && options.transition;
+      const changing = this.scene && scene && this.scene.id !== scene.id;
+      if (changing && transition && transition.type && transition.type !== 'cut' && transition.duration > 0) {
+        this._snapshot();
+        this._transition = {
+          type: transition.type,
+          duration: Math.max(0.05, Number(transition.duration)),
+          startedAt: performance.now()
+        };
+      } else if (changing) {
+        this._transition = null;
+      }
       this.scene = scene || null;
+      this._layerClock.clear();
       this._frozenAt = null;
     }
 
@@ -433,6 +595,117 @@
       this._raf = null;
     }
 
+    _snapshot() {
+      if (!this._prevCanvas) this._prevCanvas = document.createElement('canvas');
+      if (this._prevCanvas.width !== this.width) this._prevCanvas.width = this.width;
+      if (this._prevCanvas.height !== this.height) this._prevCanvas.height = this.height;
+      const c = this._prevCanvas.getContext('2d');
+      c.clearRect(0, 0, this.width, this.height);
+      try {
+        c.drawImage(this.canvas, 0, 0);
+      } catch (e) {
+        /* ignore */
+      }
+    }
+
+    _drawSceneLayers(ctx, now, W, H) {
+      if (!this.scene || this.options.blackout) return;
+      const layers = (this.scene.layers || []).filter((l) => l.visible !== false);
+      for (const layer of layers) {
+        const painter = painters[layer.type];
+        if (!painter) continue;
+
+        let clock = this._layerClock.get(layer.id);
+        if (!clock) {
+          clock = { t0: now };
+          this._layerClock.set(layer.id, clock);
+        }
+        const age = Math.max(0, (now - clock.t0) / 1000);
+        const fx = computeEffect(layer, age);
+        let paintLayer = layer;
+
+        if (fx.typewriter != null && layer.type === 'text') {
+          const chars = Math.floor(fx.typewriter);
+          paintLayer = Object.assign({}, layer, {
+            text: String(layer.text || '').slice(0, chars)
+          });
+        }
+
+        const box = layerBox(layer, W, H);
+        ctx.save();
+        ctx.globalAlpha = clamp((layer.opacity == null ? 1 : layer.opacity) * fx.alpha, 0, 1);
+
+        if (layer.blend && layer.blend !== 'normal' && 'globalCompositeOperation' in ctx) {
+          try { ctx.globalCompositeOperation = layer.blend; } catch (e) { /* ignore */ }
+        }
+
+        // wipe: clip to a growing rectangle
+        if (fx.wipe != null) {
+          ctx.beginPath();
+          ctx.rect(box.x, box.y, box.w * fx.wipe, box.h);
+          ctx.clip();
+        }
+
+        const cx = box.x + box.w / 2;
+        const cy = box.y + box.h / 2;
+        if (layer.rotation || fx.tx || fx.ty || fx.scale !== 1) {
+          ctx.translate(cx, cy);
+          if (fx.scale !== 1) ctx.scale(fx.scale, fx.scale);
+          if (layer.rotation) ctx.rotate((layer.rotation * Math.PI) / 180);
+          ctx.translate(-cx, -cy);
+          if (fx.tx || fx.ty) ctx.translate(fx.tx * W, fx.ty * H);
+        }
+
+        try {
+          painter(ctx, paintLayer, box, now, W, H, this);
+        } catch (err) {
+          /* keep the wall alive even if one layer fails */
+        }
+        ctx.restore();
+      }
+    }
+
+    /** Compose the outgoing scene snapshot according to the transition kind. */
+    _drawTransition(ctx, ts, W, H) {
+      const tr = this._transition;
+      if (!tr || !this._prevCanvas) return;
+      const p = clamp((ts - tr.startedAt) / (tr.duration * 1000), 0, 1);
+      const prev = this._prevCanvas;
+      if (p >= 1) {
+        this._transition = null;
+        return;
+      }
+      ctx.save();
+      if (tr.type === 'fade') {
+        ctx.globalAlpha = 1 - p;
+        ctx.drawImage(prev, 0, 0, W, H);
+      } else if (tr.type === 'dip') {
+        const ease = easeInOut(p);
+        if (ease < 0.5) {
+          // hold the outgoing frame then dip to black
+          ctx.globalAlpha = 1;
+          ctx.drawImage(prev, 0, 0, W, H);
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = `rgba(0,0,0,${ease * 2})`;
+          ctx.fillRect(0, 0, W, H);
+        } else {
+          ctx.fillStyle = `rgba(0,0,0,${(1 - ease) * 2})`;
+          ctx.fillRect(0, 0, W, H);
+        }
+      } else if (tr.type === 'wipe') {
+        ctx.beginPath();
+        ctx.rect(W * easeInOut(p), 0, W, H);
+        ctx.clip();
+        ctx.drawImage(prev, 0, 0, W, H);
+      } else if (tr.type === 'slide') {
+        ctx.drawImage(prev, -W * easeInOut(p), 0, W, H);
+      } else {
+        ctx.globalAlpha = 1 - p;
+        ctx.drawImage(prev, 0, 0, W, H);
+      }
+      ctx.restore();
+    }
+
     _draw(ts) {
       const ctx = this.ctx;
       const W = this.width;
@@ -451,30 +724,8 @@
       ctx.fillStyle = (this.scene && this.scene.background) || '#000000';
       ctx.fillRect(0, 0, W, H);
 
-      if (this.scene && !o.blackout) {
-        const layers = (this.scene.layers || []).filter((l) => l.visible !== false);
-        for (const layer of layers) {
-          const painter = painters[layer.type];
-          if (!painter) continue;
-          ctx.save();
-          ctx.globalAlpha = layer.opacity == null ? 1 : layer.opacity;
-          if (layer.blend && layer.blend !== 'normal' && 'globalCompositeOperation' in ctx) {
-            try { ctx.globalCompositeOperation = layer.blend; } catch (e) { /* ignore */ }
-          }
-          const box = layerBox(layer, W, H);
-          if (layer.rotation) {
-            ctx.translate(box.x + box.w / 2, box.y + box.h / 2);
-            ctx.rotate((layer.rotation * Math.PI) / 180);
-            ctx.translate(-(box.x + box.w / 2), -(box.y + box.h / 2));
-          }
-          try {
-            painter(ctx, layer, box, now, W, H, this);
-          } catch (err) {
-            /* keep the wall alive even if one layer fails */
-          }
-          ctx.restore();
-        }
-      }
+      this._drawSceneLayers(ctx, now, W, H);
+      if (this._transition) this._drawTransition(ctx, ts, W, H);
 
       const brightness = o.brightness == null ? 1 : o.brightness;
       if (brightness < 1) {
@@ -496,6 +747,15 @@
 
   LW.Compositor = Compositor;
   LW.painters = painters;
+  LW.listCameras = function () {
+    if (!navigator.mediaDevices || !navigator.mediaDevices.enumerateDevices) return Promise.resolve([]);
+    return navigator.mediaDevices.enumerateDevices()
+      .then((list) => list.filter((d) => d.kind === 'videoinput').map((d, i) => ({
+        deviceId: d.deviceId,
+        label: d.label || `Camera ${i + 1}`
+      })))
+      .catch(() => []);
+  };
   LW.resetRuntime = function (scene) {
     if (!scene) return;
     (scene.layers || []).forEach((l) => {

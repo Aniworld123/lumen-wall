@@ -9,7 +9,7 @@
     return `${prefix || 'id'}_${Date.now().toString(36)}${seq.toString(36)}`;
   }
 
-  const LAYER_TYPES = ['text', 'image', 'video', 'clock', 'countdown', 'solid', 'gradient', 'matrix', 'pattern'];
+  const LAYER_TYPES = ['text', 'image', 'video', 'camera', 'clock', 'countdown', 'solid', 'gradient', 'matrix', 'pattern'];
 
   function baseLayer(type, patch) {
     return Object.assign({
@@ -23,7 +23,12 @@
       w: 1,
       h: 1,
       rotation: 0,
-      blend: 'normal'
+      blend: 'normal',
+      effectIn: 'none',
+      effectInDur: 0.7,
+      effectLoop: 'none',
+      effectAmount: 0.6,
+      effectSpeed: 1
     }, patch || {});
   }
 
@@ -50,6 +55,14 @@
     }),
     image: () => baseLayer('image', { name: 'Image', src: '', fit: 'contain' }),
     video: () => baseLayer('video', { name: 'Video', src: '', fit: 'cover', loop: true, muted: true }),
+    camera: () => baseLayer('camera', {
+      name: 'Camera',
+      source: 'device',
+      deviceId: '',
+      url: 'http://127.0.0.1:8089/stream.mjpg',
+      fit: 'cover',
+      mirror: false
+    }),
     clock: () => baseLayer('clock', {
       name: 'Clock',
       color: '#ffffff',
@@ -208,9 +221,23 @@
       scenes,
       activeSceneId: scenes[0].id,
       screens: [],
+      playlist: {
+        items: scenes.map((sc, i) => ({
+          id: uid('cue'),
+          sceneId: sc.id,
+          duration: [12, 10, 15, 8, 6][i] || 10,
+          transition: 'fade',
+          transitionDur: 0.6
+        })),
+        playing: false,
+        index: 0,
+        loop: true
+      },
+      webremote: { enabled: false, port: 7801, pin: '' },
       settings: {
         outputFps: 60,
-        showGuides: true
+        showGuides: true,
+        transition: { type: 'fade', duration: 0.4 }
       }
     };
   }
@@ -330,6 +357,20 @@
       F.num('count', 'cols', 2, 64, 1),
       F.text('label', 'label')
     ],
+    camera: [
+      F.select('source', 'source', [
+        { value: 'device', label: 'cameraDevice' },
+        { value: 'url', label: 'cameraUrl' }
+      ]),
+      { key: 'deviceId', type: 'device', label: 'camera' },
+      F.text('url', 'streamUrl'),
+      F.select('fit', 'fitMode', [
+        { value: 'contain', label: 'contain' },
+        { value: 'cover', label: 'cover' },
+        { value: 'stretch', label: 'stretch' }
+      ]),
+      F.check('mirror', 'mirror')
+    ],
     image: [
       { key: 'src', type: 'file', accept: 'image/*', label: 'source' },
       F.select('fit', 'fitMode', [
@@ -350,7 +391,43 @@
     ]
   };
 
-  LW.scenes = { createScene, createLayer, builders, LAYER_TYPES, defaultState, uid };
+  /* effects that every layer can use */
+  const effectFields = [
+    {
+      key: 'effectIn', type: 'select', label: 'effectIn',
+      options: [
+        { value: 'none', label: 'none' },
+        { value: 'fade', label: 'fxFade' },
+        { value: 'slideUp', label: 'fxSlideUp' },
+        { value: 'slideDown', label: 'fxSlideDown' },
+        { value: 'slideLeft', label: 'fxSlideLeft' },
+        { value: 'slideRight', label: 'fxSlideRight' },
+        { value: 'zoom', label: 'fxZoom' },
+        { value: 'wipe', label: 'fxWipe' },
+        { value: 'rise', label: 'fxRise' }
+      ]
+    },
+    F.range('effectInDur', 'duration', 0, 5, 0.05, 's'),
+    {
+      key: 'effectLoop', type: 'select', label: 'effectLoop',
+      options: [
+        { value: 'none', label: 'none' },
+        { value: 'pulse', label: 'fxPulse' },
+        { value: 'blink', label: 'fxBlink' },
+        { value: 'float', label: 'fxFloat' },
+        { value: 'sway', label: 'fxSway' },
+        { value: 'kenburns', label: 'fxKenburns' },
+        { value: 'typewriter', label: 'fxTypewriter' }
+      ]
+    },
+    F.range('effectAmount', 'amount', 0, 1, 0.01, '%'),
+    F.range('effectSpeed', 'speed', 0.1, 5, 0.1, 'x')
+  ];
+
+  const TRANSITIONS = ['cut', 'fade', 'dip', 'wipe', 'slide'];
+
+  LW.scenes = { createScene, createLayer, builders, LAYER_TYPES, defaultState, uid, TRANSITIONS };
+  LW.effectFields = effectFields;
   LW.schemas = schemas;
   LW.geometryFields = geometry;
 })();

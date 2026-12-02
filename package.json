@@ -1,8 +1,8 @@
 {
   "name": "lumen-wall",
   "productName": "LumenWall",
-  "version": "1.0.0",
-  "description": "Cross-platform LED screen & video wall controller studio: layered scenes, multi-display outputs, live text, clocks, countdowns, LED matrix simulation and network pixel streaming.",
+  "version": "1.1.0",
+  "description": "Open-source LED screen & video wall controller studio: layered scenes with effects, playlist with auto cue advance, multi-display outputs, live camera/NDI sources, phone web remote and DDP/Art-Net pixel streaming. Windows, macOS, Linux.",
   "main": "src/main/main.js",
   "author": {
     "name": "Aniworld123",
@@ -17,6 +17,10 @@
     "digital-signage",
     "artnet",
     "ddp",
+    "ndi",
+    "camera",
+    "playlist",
+    "show-control",
     "electron",
     "windows",
     "macos"
@@ -31,7 +35,8 @@
     "dist": "electron-builder",
     "dist:win": "electron-builder --win",
     "dist:mac": "electron-builder --mac",
-    "dist:linux": "electron-builder --linux"
+    "dist:linux": "electron-builder --linux",
+    "bridge": "node tools/ndi-bridge.js"
   },
   "devDependencies": {
     "electron": "^45.6.0",

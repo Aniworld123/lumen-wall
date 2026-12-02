@@ -142,6 +142,44 @@ async function testControl() {
   }
   check('text field editable', !!textArea);
 
+  // effects section present on the selected layer
+  const fxSelect = doc.querySelector('#inspector select[data-key="effectIn"]');
+  check('effects section rendered', !!fxSelect);
+  if (fxSelect) {
+    fxSelect.value = 'slideUp';
+    fxSelect.dispatchEvent(new window.Event('change', { bubbles: true }));
+    await sleep(40);
+  }
+
+  // camera layer
+  const addBtns = [...doc.querySelectorAll('#addLayerBar button')];
+  const camBtn = addBtns.find((b) => b.dataset.add === 'camera');
+  check('camera layer available', !!camBtn);
+  if (camBtn) {
+    camBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+    await sleep(60);
+    check('camera source fields', !!doc.querySelector('#inspector select[data-key="source"]'));
+  }
+
+  // playlist: transport, cue list and cue advance
+  doc.querySelector('#panelTabs [data-tab="playlist"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(60);
+  check('playlist tab opens', !doc.getElementById('tabPlaylist').classList.contains('hidden'));
+  const cues = doc.querySelectorAll('#cueList .cue-row');
+  check('default cues present', cues.length >= 3, `${cues.length} cues`);
+
+  const programBefore = doc.getElementById('programName').textContent;
+  doc.getElementById('plNext').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(120);
+  check('next cue recalls another scene', doc.getElementById('programName').textContent !== programBefore,
+    `${programBefore} -> ${doc.getElementById('programName').textContent}`);
+
+  doc.getElementById('plPlay').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(60);
+  check('play toggles transport', doc.getElementById('plPlay').classList.contains('active'));
+  doc.getElementById('plPlay').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(40);
+
   // language switch
   doc.getElementById('langSwitch').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   await sleep(120);
@@ -208,7 +246,10 @@ async function testOutput() {
         { id: 'l1', type: 'text', text: 'HELLO', visible: true, opacity: 1, x: 0, y: 0.3, w: 1, h: 0.3, fontSize: 0.5, color: '#fff' },
         { id: 'l2', type: 'matrix', text: 'LED', visible: true, opacity: 1, x: 0, y: 0.6, w: 1, h: 0.3, cols: 32, rows: 8 },
         { id: 'l3', type: 'clock', visible: true, opacity: 1, x: 0, y: 0, w: 1, h: 0.2 },
-        { id: 'l4', type: 'pattern', kind: 'bars', visible: true, opacity: 1, x: 0, y: 0, w: 1, h: 0.1 }
+        { id: 'l4', type: 'pattern', kind: 'bars', visible: true, opacity: 1, x: 0, y: 0, w: 1, h: 0.1 },
+        { id: 'l5', type: 'text', text: 'FX', visible: true, opacity: 1, x: 0.1, y: 0.1, w: 0.5, h: 0.2, effectIn: 'slideUp', effectInDur: 0.2, effectLoop: 'typewriter', effectAmount: 0.6 },
+        { id: 'l6', type: 'solid', color: '#ff6b00', visible: true, opacity: 0.4, x: 0, y: 0.9, w: 1, h: 0.1, effectLoop: 'pulse' },
+        { id: 'l7', type: 'camera', visible: true, opacity: 1, x: 0, y: 0, w: 1, h: 1, source: 'url', url: 'http://127.0.0.1:9/none' }
       ]
     }],
     screens: [{
@@ -251,10 +292,64 @@ async function testOutput() {
   return null;
 }
 
+/* --------------------------------------------------------------- web remote */
+async function testWebRemote() {
+  const http = require('http');
+  const { WebRemote } = require(path.join(ROOT, 'src', 'main', 'web-remote.js'));
+
+  const received = [];
+  const server = new WebRemote({ port: 7871, pin: '', onCommand: (c) => received.push(c) });
+  const state = {
+    activeSceneId: 's1',
+    scenes: [{ id: 's1', name: 'One', layers: [1, 2] }, { id: 's2', name: 'Two', layers: [] }],
+    screens: [{ id: 'o1', name: 'Wall', enabled: true }],
+    playlist: { items: [{ sceneId: 's1', duration: 5 }], playing: false, index: 0, loop: true },
+    blackout: false,
+    freeze: false,
+    lang: 'en'
+  };
+  server.configure({ enabled: true, port: 7871, pin: '', state });
+  await sleep(150);
+
+  const get = (p, opts) => new Promise((resolve) => {
+    const req = http.request({ host: '127.0.0.1', port: 7871, path: p, method: (opts && opts.method) || 'GET', headers: (opts && opts.headers) || {} }, (res) => {
+      let body = '';
+      res.on('data', (c) => { body += c; });
+      res.on('end', () => resolve({ status: res.statusCode, body }));
+    });
+    req.on('error', () => resolve({ status: 0, body: '' }));
+    if (opts && opts.body) req.write(opts.body);
+    req.end();
+  });
+
+  const page = await get('/');
+  check('remote page served', page.status === 200 && page.body.indexOf('LumenWall') !== -1);
+
+  const api = await get('/api/state');
+  let parsed = null;
+  try { parsed = JSON.parse(api.body); } catch (e) { parsed = null; }
+  check('remote state api', api.status === 200 && parsed && parsed.scenes.length === 2);
+
+  const cmd = await get('/command', { method: 'POST', body: JSON.stringify({ type: 'recall', sceneId: 's2' }) });
+  await sleep(60);
+  check('remote command forwarded', cmd.status === 200 && received.length === 1 && received[0].sceneId === 's2');
+
+  // PIN protection
+  server.configure({ enabled: true, port: 7871, pin: '4321', state });
+  await sleep(120);
+  const denied = await get('/api/state');
+  const allowed = await get('/api/state?pin=4321');
+  check('remote pin enforced', denied.status === 401 && allowed.status === 200, `${denied.status}/${allowed.status}`);
+
+  server.stop();
+  check('remote stops cleanly', !server.running);
+}
+
 (async function main() {
   console.log('LumenWall smoke test\n');
   await testControl();
   await testOutput();
+  await testWebRemote();
   console.log(results.join('\n'));
   console.log(`\n${results.length - failures}/${results.length} checks passed`);
   if (failures) {
