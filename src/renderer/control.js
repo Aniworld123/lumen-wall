@@ -746,38 +746,145 @@
   }
 
   /* ---------------------------------------------------------- media library */
+  const mediaSel = new Set();
+  let mediaQuery = '';
+  let mediaSort = 'newest';
+
+  function fmtSize(bytes) {
+    const n = Number(bytes || 0);
+    if (!n) return '';
+    if (n < 1024 * 1024) return `${Math.max(1, Math.round(n / 1024))} KB`;
+    return `${(n / (1024 * 1024)).toFixed(1)} MB`;
+  }
+
+  function mediaBaseName(item) {
+    return String(item.name || 'Media').replace(/\.[^.]+$/, '');
+  }
+
+  const SORT_MODES = () => [
+    ['newest', t('sortNewest')],
+    ['name', t('sortName')],
+    ['type', t('sortType')]
+  ];
+
+  function visibleMedia() {
+    const q = mediaQuery.trim().toLowerCase();
+    let list = state.media.filter((m) => !q || String(m.name).toLowerCase().indexOf(q) >= 0);
+    if (mediaSort === 'name') {
+      list = list.slice().sort((a, b) => String(a.name).localeCompare(String(b.name)));
+    } else if (mediaSort === 'type') {
+      list = list.slice().sort((a, b) => (a.type === b.type ? 0 : a.type === 'video' ? -1 : 1));
+    }
+    return list;
+  }
+
   function renderMedia() {
     const grid = $('#mediaGrid');
     if (!grid) return;
-    if (!state.media.length) {
-      grid.innerHTML = `<div class="media-empty">${t('mediaEmpty')}</div>`;
+
+    const sort = $('#mediaSort');
+    if (sort) {
+      const lang = state.lang || 'en';
+      if (sort.dataset.lang !== lang) {
+        sort.dataset.lang = lang;
+        sort.innerHTML = SORT_MODES().map(([v, label]) => `<option value="${v}">${label}</option>`).join('');
+      }
+      sort.value = mediaSort;
+    }
+
+    const count = $('#mediaCount');
+    if (count) {
+      const shown = visibleMedia().length;
+      const parts = [`${shown} / ${state.media.length} ${t('files')}`];
+      if (mediaSel.size) parts.push(`${mediaSel.size} ${t('selected')}`);
+      count.textContent = parts.join(' · ');
+    }
+    const delSel = $('#mediaDeleteSel');
+    if (delSel) delSel.hidden = mediaSel.size === 0;
+
+    const list = visibleMedia();
+    if (!list.length) {
+      grid.innerHTML = `<div class="media-empty">${state.media.length ? t('noMatch') : t('mediaEmpty')}</div>`;
       return;
     }
-    grid.innerHTML = state.media
-      .map((item) => `
-      <div class="media-card" data-media="${item.id}" title="${escapeHtml(item.name)}">
-        <div class="media-thumb">
-          ${item.type === 'video'
+
+    grid.innerHTML = list
+      .map((item) => {
+        const thumb = item.thumb
+          ? `<img src="${escapeHtml(item.thumb)}" alt="" />`
+          : item.type === 'video'
             ? `<video src="${escapeHtml(item.url)}" muted preload="metadata"></video>`
-            : `<img src="${escapeHtml(item.url)}" alt="" />`}
-        </div>
-        <span class="media-kind">${item.type === 'video' ? 'VIDEO' : 'IMAGE'}</span>
+            : `<img src="${escapeHtml(item.url)}" alt="" />`;
+        const meta = [item.type === 'video' ? 'VIDEO' : 'IMAGE', fmtSize(item.size)].filter(Boolean).join(' · ');
+        return `
+      <div class="media-card ${mediaSel.has(item.id) ? 'is-selected' : ''}" data-media="${item.id}" draggable="true" title="${escapeHtml(item.name)}">
+        <div class="media-thumb">${thumb}</div>
+        <span class="media-kind">${meta}</span>
+        <button class="media-play" data-media-play="${item.id}" title="${t('playNow')}">
+          <svg class="ico"><use href="#i-play"/></svg>
+        </button>
         <button class="media-del" data-media-del="${item.id}" title="${t('removeMedia')}">×</button>
-        <div class="media-meta"><div class="media-name">${escapeHtml(item.name)}</div></div>
-      </div>`)
+        <div class="media-meta">
+          <div class="media-name" data-media-rename="${item.id}" title="${t('rename')}">${escapeHtml(item.name)}</div>
+        </div>
+      </div>`;
+      })
       .join('');
   }
 
   function addMediaItem(item) {
-    state.media.unshift({
+    const entry = {
       id: uid('media'),
       name: item.name || 'Media',
       type: item.type === 'video' ? 'video' : 'image',
       url: item.url || '',
-      path: item.path || ''
-    });
+      path: item.path || '',
+      size: Number(item.size) || 0,
+      thumb: '',
+      addedAt: Date.now()
+    };
+    state.media.unshift(entry);
     persist();
     renderMedia();
+    captureThumb(entry);
+    return entry;
+  }
+
+  /** Grab a poster frame for videos so the library stays readable. */
+  function captureThumb(entry) {
+    if (entry.type !== 'video' || !entry.url) return;
+    try {
+      const v = document.createElement('video');
+      v.muted = true;
+      v.preload = 'auto';
+      v.src = entry.url;
+      const done = () => {
+        try {
+          const canvas = document.createElement('canvas');
+          canvas.width = 160;
+          canvas.height = 90;
+          const ctx = canvas.getContext('2d');
+          ctx.drawImage(v, 0, 0, 160, 90);
+          const url = canvas.toDataURL('image/jpeg', 0.6);
+          const target = state.media.find((m) => m.id === entry.id);
+          if (target && url) {
+            target.thumb = url;
+            persist();
+            renderMedia();
+          }
+        } catch (err) {
+          /* tainted canvas (file://) - the card keeps showing the video element */
+        }
+        v.removeAttribute('src');
+      };
+      v.addEventListener('loadeddata', () => {
+        try { v.currentTime = Math.min(0.2, (v.duration || 1) / 3); } catch (err) { done(); }
+      }, { once: true });
+      v.addEventListener('seeked', done, { once: true });
+      v.addEventListener('error', () => v.removeAttribute('src'), { once: true });
+    } catch (err) {
+      /* ignore */
+    }
   }
 
   async function addMediaFile(file) {
@@ -790,27 +897,43 @@
     if (!url) return null;
     const isVideo = /^video\//.test(file.type || '') ||
       /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(file.name || '');
-    const item = {
+    return addMediaItem({
       name: file.name || 'Media',
       type: isVideo ? 'video' : 'image',
       url,
+      size: file.size || 0,
       path: (bridge && bridge.getFilePath && bridge.getFilePath(file)) || ''
-    };
-    addMediaItem(item);
-    return item;
+    });
   }
 
-  function addMediaLayer(item) {
-    if (!item) return;
+  async function ingestFiles(files, opts) {
+    let last = null;
+    for (const file of files) {
+      last = await addMediaFile(file);
+      if (last && opts && opts.place) addMediaLayer(last, opts);
+    }
+    return last;
+  }
+
+  function mediaLayerFrom(item) {
     const type = item.type === 'video' ? 'video' : 'image';
     const layer = LW.scenes.createLayer(type);
     layer.name = item.name;
     layer.src = item.url;
     layer.fit = type === 'video' ? 'cover' : 'contain';
-    layer.x = 0.1;
-    layer.y = 0.1;
-    layer.w = 0.8;
-    layer.h = 0.8;
+    return layer;
+  }
+
+  function addMediaLayer(item, opts) {
+    if (!item) return null;
+    const layer = mediaLayerFrom(item);
+    const size = (opts && opts.size) || 0.8;
+    layer.w = size;
+    layer.h = size;
+    layer.x = (opts && typeof opts.x === 'number') ? opts.x : (1 - size) / 2;
+    layer.y = (opts && typeof opts.y === 'number') ? opts.y : (1 - size) / 2;
+    if (layer.x + layer.w > 1) layer.x = 1 - layer.w;
+    if (layer.y + layer.h > 1) layer.y = 1 - layer.h;
     currentScene().layers.push(layer);
     selectedLayerId = layer.id;
     persist();
@@ -818,6 +941,94 @@
     renderInspector();
     syncPreview(false);
     setStatus(`${t('mediaAdded')}: ${item.name}`, 'ok');
+    return layer;
+  }
+
+  /** Build a scene that contains only this file, then send it on air. */
+  function playMediaNow(item) {
+    if (!item) return;
+    const scene = LW.scenes.createScene(mediaBaseName(item));
+    const layer = mediaLayerFrom(item);
+    layer.x = 0;
+    layer.y = 0;
+    layer.w = 1;
+    layer.h = 1;
+    scene.layers.push(layer);
+    state.scenes.push(scene);
+    state.previewSceneId = scene.id;
+    recallScene(scene.id, { type: state.settings.transition.type, duration: state.settings.transition.duration });
+    persist();
+    renderScenes();
+    renderPvw();
+    renderMedia();
+    setStatus(`${t('playing')}: ${item.name}`, 'ok');
+  }
+
+  function addMediaCue(item) {
+    if (!item) return;
+    const scene = LW.scenes.createScene(mediaBaseName(item));
+    const layer = mediaLayerFrom(item);
+    layer.x = 0;
+    layer.y = 0;
+    layer.w = 1;
+    layer.h = 1;
+    scene.layers.push(layer);
+    state.scenes.push(scene);
+    state.playlist.items.push({
+      id: uid('cue'),
+      sceneId: scene.id,
+      duration: 10,
+      transition: 'fade',
+      transitionDur: state.settings.transition.duration
+    });
+    persist();
+    renderScenes();
+    renderPlaylist();
+    renderMultiview();
+    setStatus(`${t('addedToPlaylist')}: ${item.name}`, 'ok');
+  }
+
+  /** Replace the source of an existing image/video layer. */
+  function replaceLayerSource(layerId, item) {
+    const scene = currentScene();
+    const idx = scene.layers.findIndex((l) => l.id === layerId);
+    if (idx < 0) return false;
+    const layer = scene.layers[idx];
+    const wanted = item.type === 'video' ? 'video' : 'image';
+    if (layer.type === wanted) {
+      layer.src = item.url;
+      layer.name = item.name;
+    } else {
+      const fresh = mediaLayerFrom(item);
+      Object.assign(fresh, {
+        x: layer.x, y: layer.y, w: layer.w, h: layer.h,
+        opacity: layer.opacity, visible: layer.visible,
+        rotation: layer.rotation, blend: layer.blend
+      });
+      scene.layers[idx] = fresh;
+      selectedLayerId = fresh.id;
+    }
+    persist();
+    renderLayers();
+    renderInspector();
+    syncPreview(false);
+    setStatus(`${t('replaceSource') || 'Replace source'}: ${item.name}`, 'ok');
+    return true;
+  }
+
+  function mediaFromDataTransfer(dt) {
+    if (!dt) return null;
+    const id = dt.getData('text/x-lumenwall-media') ||
+      String(dt.getData('text/plain') || '').replace(/^lwmedia:/, '');
+    if (!id) return null;
+    return state.media.find((m) => m.id === id) || null;
+  }
+
+  function hasMediaDrag(dt) {
+    if (!dt) return false;
+    const types = Array.from(dt.types || []);
+    return types.indexOf('text/x-lumenwall-media') >= 0 ||
+      (types.indexOf('text/plain') >= 0 && String(dt.getData('text/plain')).indexOf('lwmedia:') === 0);
   }
 
   async function pickMediaFiles() {
@@ -836,10 +1047,18 @@
     input.multiple = true;
     input.accept = 'image/*,video/*';
     input.onchange = async () => {
-      const files = Array.from(input.files || []);
-      for (const file of files) await addMediaFile(file);
+      await ingestFiles(Array.from(input.files || []));
     };
     input.click();
+  }
+
+  function removeSelectedMedia() {
+    if (!mediaSel.size) return;
+    state.media = state.media.filter((m) => !mediaSel.has(m.id));
+    mediaSel.clear();
+    persist();
+    renderMedia();
+    setStatus(t('mediaRemoved'), 'ok');
   }
 
   function bindMedia() {
@@ -848,9 +1067,33 @@
 
     const clear = $('#mediaClear');
     if (clear) {
-      clear.addEventListener('click', () => {
+      clear.addEventListener('click', async () => {
+        if (!state.media.length) return;
+        const sure = await confirmDialog(t('confirmClearMedia'));
+        if (!sure) return;
         state.media = [];
+        mediaSel.clear();
         persist();
+        renderMedia();
+        setStatus(t('mediaRemoved'), 'ok');
+      });
+    }
+
+    const delSel = $('#mediaDeleteSel');
+    if (delSel) delSel.addEventListener('click', removeSelectedMedia);
+
+    const search = $('#mediaSearch');
+    if (search) {
+      search.addEventListener('input', () => {
+        mediaQuery = search.value;
+        renderMedia();
+      });
+    }
+
+    const sort = $('#mediaSort');
+    if (sort) {
+      sort.addEventListener('change', () => {
+        mediaSort = sort.value || 'newest';
         renderMedia();
       });
     }
@@ -858,9 +1101,15 @@
     const grid = $('#mediaGrid');
     if (grid) {
       grid.addEventListener('click', (e) => {
+        const play = e.target.closest('[data-media-play]');
+        if (play) {
+          playMediaNow(state.media.find((m) => m.id === play.dataset.mediaPlay));
+          return;
+        }
         const del = e.target.closest('[data-media-del]');
         if (del) {
           state.media = state.media.filter((m) => m.id !== del.dataset.mediaDel);
+          mediaSel.delete(del.dataset.mediaDel);
           persist();
           renderMedia();
           setStatus(t('mediaRemoved'), 'ok');
@@ -869,26 +1118,192 @@
         const card = e.target.closest('[data-media]');
         if (!card) return;
         const item = state.media.find((m) => m.id === card.dataset.media);
-        if (item) addMediaLayer(item);
+        if (!item) return;
+        if (e.ctrlKey || e.metaKey) {
+          if (mediaSel.has(item.id)) mediaSel.delete(item.id);
+          else mediaSel.add(item.id);
+          renderMedia();
+          return;
+        }
+        addMediaLayer(item);
+      });
+
+      // rename in place
+      grid.addEventListener('dblclick', (e) => {
+        const nameEl = e.target.closest('[data-media-rename]');
+        if (!nameEl) return;
+        const id = nameEl.dataset.mediaRename;
+        const item = state.media.find((m) => m.id === id);
+        if (!item) return;
+        const input = document.createElement('input');
+        input.className = 'media-name-input';
+        input.value = item.name;
+        nameEl.replaceWith(input);
+        input.focus();
+        input.select();
+        const commit = (save) => {
+          if (save && input.value.trim()) item.name = input.value.trim();
+          persist();
+          renderMedia();
+        };
+        input.addEventListener('keydown', (ev) => {
+          ev.stopPropagation();
+          if (ev.key === 'Enter') commit(true);
+          if (ev.key === 'Escape') commit(false);
+        });
+        input.addEventListener('blur', () => commit(true));
+      });
+
+      // drag a card out
+      grid.addEventListener('dragstart', (e) => {
+        const card = e.target.closest('[data-media]');
+        if (!card) return;
+        e.dataTransfer.setData('text/x-lumenwall-media', card.dataset.media);
+        e.dataTransfer.setData('text/plain', `lwmedia:${card.dataset.media}`);
+        e.dataTransfer.effectAllowed = 'copy';
+        card.classList.add('dragging');
+      });
+      grid.addEventListener('dragend', (e) => {
+        const card = e.target.closest('[data-media]');
+        if (card) card.classList.remove('dragging');
+      });
+
+      // files dropped on the library itself
+      const panel = $('#tabMedia');
+      const dropHint = $('#mediaDrop');
+      ['dragenter', 'dragover'].forEach((name) => {
+        panel.addEventListener(name, (e) => {
+          if (!e.dataTransfer || !Array.from(e.dataTransfer.types || []).includes('Files')) return;
+          e.preventDefault();
+          e.dataTransfer.dropEffect = 'copy';
+          if (dropHint) dropHint.classList.add('on');
+          panel.classList.add('media-panel-drag');
+        });
+      });
+      ['dragleave', 'drop'].forEach((name) => {
+        panel.addEventListener(name, (e) => {
+          if (name === 'dragleave' && e.relatedTarget && panel.contains(e.relatedTarget)) return;
+          if (dropHint) dropHint.classList.remove('on');
+          panel.classList.remove('media-panel-drag');
+        });
+      });
+      panel.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+        if (files.length) await ingestFiles(files);
       });
     }
 
-    // drag & drop onto the stage
+    // drop onto the stage -> place the file where it was dropped
     const stage = document.querySelector('.stage-col');
     if (stage) {
-      const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
-      stage.addEventListener('dragover', (e) => { stop(e); stage.classList.add('drag-over'); });
-      stage.addEventListener('dragleave', (e) => { stop(e); stage.classList.remove('drag-over'); });
-      stage.addEventListener('drop', async (e) => {
-        stop(e);
+      const screenFor = () => {
+        const wrap = $('#previewWrap');
+        if (wrap && !wrap.hidden) return wrap;
+        return $('#dualStage') || stage;
+      };
+      stage.addEventListener('dragover', (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        if (e.dataTransfer) e.dataTransfer.dropEffect = 'copy';
+        stage.classList.add('drag-over');
+      });
+      stage.addEventListener('dragleave', (e) => {
+        if (e.relatedTarget && stage.contains(e.relatedTarget)) return;
         stage.classList.remove('drag-over');
-        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
-        for (const file of files) {
-          const item = await addMediaFile(file);
-          if (item) addMediaLayer(item);
+      });
+      stage.addEventListener('drop', async (e) => {
+        e.preventDefault();
+        e.stopPropagation();
+        stage.classList.remove('drag-over');
+        const rect = screenFor().getBoundingClientRect();
+        const x = Math.min(0.9, Math.max(0, (e.clientX - rect.left) / (rect.width || 1)));
+        const y = Math.min(0.9, Math.max(0, (e.clientY - rect.top) / (rect.height || 1)));
+        const item = mediaFromDataTransfer(e.dataTransfer);
+        if (item) {
+          addMediaLayer(item, { x: x - 0.3, y: y - 0.3, size: 0.6 });
+          return;
         }
+        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+        if (files.length) await ingestFiles(files, { place: true, x: x - 0.3, y: y - 0.3, size: 0.6 });
       });
     }
+
+    // drop onto a layer row -> replace that source
+    const layerList = $('#layerList');
+    if (layerList) {
+      layerList.addEventListener('dragover', (e) => {
+        if (!hasMediaDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        layerList.querySelectorAll('.layer-row.drop-target').forEach((r) => r.classList.remove('drop-target'));
+        const row = e.target.closest('[data-layer]');
+        if (row) row.classList.add('drop-target');
+      });
+      layerList.addEventListener('dragleave', (e) => {
+        if (e.relatedTarget && layerList.contains(e.relatedTarget)) return;
+        layerList.querySelectorAll('.layer-row.drop-target').forEach((r) => r.classList.remove('drop-target'));
+      });
+      layerList.addEventListener('drop', (e) => {
+        if (!hasMediaDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        layerList.querySelectorAll('.layer-row.drop-target').forEach((r) => r.classList.remove('drop-target'));
+        const item = mediaFromDataTransfer(e.dataTransfer);
+        const row = e.target.closest('[data-layer]');
+        if (!item) return;
+        if (row) replaceLayerSource(row.dataset.layer, item);
+        else addMediaLayer(item);
+      });
+    }
+
+    // drop onto the playlist -> new cue
+    const cueList = $('#cueList');
+    if (cueList) {
+      cueList.addEventListener('dragover', (e) => {
+        if (!hasMediaDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cueList.classList.add('drop-target');
+      });
+      cueList.addEventListener('dragleave', () => cueList.classList.remove('drop-target'));
+      cueList.addEventListener('drop', (e) => {
+        if (!hasMediaDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        cueList.classList.remove('drop-target');
+        addMediaCue(mediaFromDataTransfer(e.dataTransfer));
+      });
+    }
+
+    // the playlist tab is always visible: drop a card on it to add a cue
+    const plTab = $('#panelTabs [data-tab="playlist"]');
+    if (plTab) {
+      plTab.addEventListener('dragover', (e) => {
+        if (!hasMediaDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.dataTransfer.dropEffect = 'copy';
+        plTab.classList.add('drop-target');
+      });
+      plTab.addEventListener('dragleave', () => plTab.classList.remove('drop-target'));
+      plTab.addEventListener('drop', (e) => {
+        if (!hasMediaDrag(e.dataTransfer)) return;
+        e.preventDefault();
+        e.stopPropagation();
+        plTab.classList.remove('drop-target');
+        addMediaCue(mediaFromDataTransfer(e.dataTransfer));
+      });
+    }
+
+    // Delete key removes the selected cards
+    document.addEventListener('keydown', (e) => {
+      if (activeTab !== 'media' || !mediaSel.size) return;
+      if (e.key !== 'Delete' && e.key !== 'Backspace') return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || (e.target && e.target.isContentEditable)) return;
+      e.preventDefault();
+      removeSelectedMedia();
+    });
   }
 
   /* ------------------------------------------------------------ multiview */

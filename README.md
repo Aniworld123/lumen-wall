@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-43%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-44%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -43,7 +43,7 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
 | **Two-screen layout** | Switch the stage to a **PREVIEW \| PROGRAM** pair (or any two LED outputs) with one click — each pane has its own source selector and a swap button, exactly like a hardware switcher. |
-| **Media library** | Drop images and videos into a library tab, see thumbnails, and click one to place it on the current scene. Drag files straight onto the stage too. |
+| **Media library** | A proper asset manager: search, sort, rename, multi-select delete, size badges and video posters. Click a card to place it, drag it onto the stage, onto a layer row or onto the playlist tab, or press ▶ to play it instantly. |
 | **Preview / program switching** | Separate PVW and PGM buses: click a scene to preview it (thumbnail + full inspection), then **TAKE** it to air with the transition of your choice. Program is always safe. |
 | **Multiview** | A thumbnail wall of every scene with live preview and PGM/PVW badges — click to preview, double-click to take it to air. |
 | **Chroma / luma key** | GPU (WebGL) colour keyer on image, video and camera layers, with key colour, tolerance, softness and spill suppression — drop a presenter over a background without external tools. |
@@ -238,15 +238,30 @@ were using.
 
 ### Media library
 
-The **Media** tab is where your stills and clips live:
+The **Media** tab is where your stills and clips live.
 
-* **Add images / videos** opens a file picker (multi-select); in the browser preview you can also use
-  the normal file dialog.
-* Each file gets a thumbnail card — click a card to place it on the current scene as an image or video
-  layer, sized and centred automatically. Remove a card with the × button (the layer on screen stays).
-* **Drag & drop**: drop files anywhere on the stage to add them as layers in one go.
-* Files are referenced by path (no copying, no cloud); videos loop by default and can be trimmed with
-  the crop controls.
+**Managing the library**
+
+* **Add images / videos** opens a native multi-select picker; you can also drop files straight onto the
+  library tab (a dashed "drop files here" zone appears while you drag).
+* Every card shows a poster (video frames are captured automatically), the type and the file size.
+* **Search** filters by name, **sort** switches between newest, name and type, and the counter under the
+  toolbar always shows how many files are listed and selected.
+* **Double-click a name** to rename it in place. **Ctrl / ⌘ + click** selects several cards, then
+  **Delete selected** (or the `Delete` key) removes them; the bin button empties the whole library after
+  a confirmation.
+
+**Using the files**
+
+* **Click a card** — places it on the current scene as an image or video layer.
+* **▶ on the card** — builds a scene from that file and puts it straight on air.
+* **Drag a card onto the stage** — the layer is placed and sized exactly where you dropped it.
+* **Drag a card onto a layer row** — replaces that layer's source, keeping position, opacity and effects.
+* **Drag a card onto the Playlist tab** — creates a scene from the file and appends it as a cue.
+* **Drag files from Finder/Explorer onto the stage** — adds them to the library and to the scene in one go.
+
+Files are referenced by path (no copying, no cloud); videos loop by default and can be cropped,
+keyed and colour corrected like any other layer.
 
 <div align="center">
 <img src="docs/screenshot-media-library.png" width="70%" alt="Media library with thumbnails" />
@@ -357,6 +372,7 @@ output windows load instantly.
 - [x] Chroma/luma key, colour correction, crop, live data text, program recording
 - [x] Multiview and a tally/automation HTTP API
 - [x] Two-screen stage layout and a media library with drag & drop
+- [x] Media manager: search, sort, rename, multi-select, posters and cross-panel drag
 - [ ] Audio mixer for embedded media sound
 - [ ] Stream output (RTMP/SRT) from the program bus
 - [ ] Multi-machine sync (one control surface, many players)
@@ -398,7 +414,7 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
 | **Giao diện hai màn hình** | Chuyển khung hình thành cặp **XEM TRƯỚC \| CHƯƠNG TRÌNH** (hoặc hai đầu ra LED bất kỳ) bằng một nút — mỗi bên có ô chọn nguồn riêng và nút đổi chỗ. |
-| **Thư viện ảnh / video** | Kéo ảnh, video vào tab Thư viện, xem ảnh thu nhỏ, bấm để đưa vào kịch bản hiện tại. Cũng có thể kéo tệp thả thẳng vào khung hình. |
+| **Thư viện ảnh / video** | Quản lý tệp đầy đủ: tìm kiếm, sắp xếp, đổi tên, chọn nhiều để xoá, hiện dung lượng và ảnh đại diện của video. Bấm để đưa vào kịch bản, kéo vào khung hình / vào một lớp / vào tab Playlist, hoặc bấm ▶ để phát ngay. |
 | **Chuyển nguồn xem trước / lên sóng** | Hai bus PVW và PGM: bấm kịch bản để xem trước (có ảnh thu nhỏ), rồi **TAKE** để đưa lên sóng với chuyển cảnh tuỳ chọn. |
 | **Đa cửa sổ (multiview)** | Tường ảnh thu nhỏ của mọi kịch bản kèm nhãn PGM/PVW trực tiếp — bấm để xem trước, bấm đúp để lên sóng. |
 | **Tách nền chroma / luma** | Key màu bằng GPU (WebGL) cho lớp hình, video và camera: màu key, dung sai, độ mềm và khử viền xanh — đưa người dẫn lên phông nền mà không cần phần mềm khác. |
@@ -538,14 +554,29 @@ lưu cùng show, mở lại app vẫn giữ đúng bố cục.
 
 ### Thư viện ảnh / video
 
-Tab **Thư viện** là nơi chứa ảnh và clip:
+Tab **Thư viện** là nơi chứa ảnh và clip.
 
-* **Thêm ảnh / video** mở hộp chọn tệp (chọn được nhiều tệp).
-* Mỗi tệp có một thẻ ảnh thu nhỏ — bấm vào thẻ để đưa vào kịch bản hiện tại thành lớp ảnh hoặc video,
-  tự canh giữa và đặt kích thước. Nút × xoá khỏi thư viện (lớp đang hiển thị vẫn giữ nguyên).
-* **Kéo & thả**: thả tệp vào bất kỳ đâu trong khung hình để thêm thành lớp ngay.
-* Tệp được tham chiếu theo đường dẫn (không copy, không cloud); video tự lặp và có thể cắt bằng mục
-  Cắt khung.
+**Quản lý thư viện**
+
+* **Thêm ảnh / video** mở hộp chọn tệp của hệ điều hành (chọn nhiều tệp); cũng có thể kéo tệp thả
+  thẳng vào tab Thư viện — khung "thả tệp vào đây" hiện ra khi bạn đang kéo.
+* Mỗi thẻ hiện ảnh đại diện (video được tự chụp khung hình), loại tệp và dung lượng.
+* **Tìm kiếm** theo tên, **sắp xếp** theo mới nhất / tên / loại; dòng đếm dưới thanh công cụ cho biết
+  đang hiển thị bao nhiêu tệp và đang chọn bao nhiêu.
+* **Bấm đúp vào tên** để đổi tên tại chỗ. **Ctrl / ⌘ + bấm** để chọn nhiều thẻ rồi bấm
+  **Xoá mục đã chọn** (hoặc phím `Delete`); nút thùng rác xoá cả thư viện sau khi xác nhận.
+
+**Dùng tệp**
+
+* **Bấm vào thẻ** — đưa tệp vào kịch bản hiện tại thành lớp ảnh hoặc video.
+* **Nút ▶ trên thẻ** — tạo kịch bản từ tệp và đưa lên sóng ngay.
+* **Kéo thẻ vào khung hình** — lớp được đặt đúng vị trí và kích thước chỗ bạn thả.
+* **Kéo thẻ vào một lớp** — thay nguồn lớp đó, giữ nguyên vị trí, độ mờ và hiệu ứng.
+* **Kéo thẻ vào tab Playlist** — tạo kịch bản từ tệp và thêm thành cue.
+* **Kéo tệp từ Finder/Explorer vào khung hình** — vừa thêm vào thư viện vừa thêm vào kịch bản.
+
+Tệp được tham chiếu theo đường dẫn (không copy, không cloud); video tự lặp và có thể cắt khung, tách
+nền, chỉnh màu như mọi lớp khác.
 
 <div align="center">
 <img src="docs/screenshot-media-library.png" width="70%" alt="Thư viện ảnh và video" />

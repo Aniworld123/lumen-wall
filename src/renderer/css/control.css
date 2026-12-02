@@ -740,6 +740,8 @@ input[type='range']::-webkit-slider-thumb {
 }
 .dual-stage[hidden] { display: none; }
 .preview-wrap[hidden] { display: none; }
+/* the hidden attribute must always win over component display rules */
+[hidden] { display: none !important; }
 .dual-pane {
   flex: 1;
   min-width: 0;
@@ -884,4 +886,85 @@ input[type='range']::-webkit-slider-thumb {
 .stage-col.drag-over .preview-wrap, .stage-col.drag-over .dual-stage {
   outline: 2px dashed var(--orange-500);
   outline-offset: -6px;
+}
+
+/* ------------------------------------------------------- media management */
+.media-tools { display: flex; gap: 6px; margin-bottom: 6px; }
+.media-search { flex: 1; min-width: 0; height: 28px; font-size: 11.5px; }
+.media-sort { width: 118px; height: 28px; font-size: 11px; }
+.media-foot {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  margin-bottom: 6px;
+  min-height: 20px;
+}
+.media-count { font-size: 10.5px; color: var(--ink-300); flex: 1; }
+#mediaDeleteSel { color: #c0392b; }
+.media-drop {
+  display: none;
+  margin-top: 6px;
+  padding: 8px;
+  border: 1.5px dashed var(--orange-300);
+  border-radius: 9px;
+  color: var(--orange-600);
+  font-size: 11px;
+  text-align: center;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+}
+.media-drop.on { display: flex; }
+.media-panel-drag {
+  outline: 2px dashed var(--orange-400);
+  outline-offset: -6px;
+}
+.media-card.is-selected { border-color: var(--orange-500); box-shadow: 0 0 0 2px var(--orange-200); }
+.media-card.dragging { opacity: 0.45; }
+.media-play {
+  position: absolute;
+  right: 4px;
+  bottom: 26px;
+  width: 22px;
+  height: 22px;
+  border-radius: 50%;
+  border: none;
+  background: var(--orange-500);
+  color: #fff;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  opacity: 0;
+  transition: opacity 0.15s;
+  box-shadow: 0 1px 4px rgba(90, 45, 10, 0.35);
+}
+.media-play .ico { width: 11px; height: 11px; }
+.media-card:hover .media-play { opacity: 1; }
+.media-name-input {
+  width: 100%;
+  height: 20px;
+  font-size: 10px;
+  font-weight: 700;
+  padding: 0 4px;
+  border-radius: 5px;
+  border: 1px solid var(--orange-400);
+}
+.media-sub { font-size: 9px; color: var(--ink-300); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+
+/* ---------------------------------------------------- media drop feedback */
+.layer-row.drop-target {
+  outline: 2px dashed var(--orange-400);
+  outline-offset: -2px;
+  background: var(--orange-50);
+}
+.cue-list.drop-target {
+  outline: 2px dashed var(--orange-400);
+  outline-offset: -4px;
+  border-radius: 9px;
+}
+.tab.drop-target {
+  background: var(--orange-200);
+  color: var(--orange-700);
+  box-shadow: inset 0 0 0 2px var(--orange-400);
 }

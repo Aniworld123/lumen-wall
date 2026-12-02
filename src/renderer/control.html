@@ -149,8 +149,20 @@
               <svg class="ico"><use href="#i-trash" /></svg>
             </button>
           </div>
-          <p class="hint media-hint" data-i18n="mediaHint">Click a file to place it on the current scene.</p>
+          <div class="media-tools">
+            <input id="mediaSearch" class="media-search" type="search" spellcheck="false" data-i18n-ph="searchMedia" placeholder="Search media" />
+            <select id="mediaSort" class="media-sort"></select>
+          </div>
+          <div class="media-foot">
+            <span id="mediaCount" class="media-count"></span>
+            <button class="btn mini ghost" id="mediaDeleteSel" hidden>
+              <svg class="ico"><use href="#i-trash" /></svg><span data-i18n="deleteSelected">Delete selected</span>
+            </button>
+          </div>
           <div class="media-grid" id="mediaGrid"></div>
+          <div class="media-drop" id="mediaDrop">
+            <svg class="ico"><use href="#i-plus" /></svg><span data-i18n="dropFilesHere">Drop files here</span>
+          </div>
         </div>
 
         <div class="tab-panel hidden" id="tabPlaylist">

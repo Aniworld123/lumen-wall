@@ -220,6 +220,9 @@ async function testControl() {
   await sleep(100);
   check('media tab exposes the add button and grid',
     !!doc.getElementById('mediaAdd') && !!doc.getElementById('mediaGrid'));
+  check('media toolbar has search, sort and a counter',
+    !!doc.getElementById('mediaSearch') && !!doc.getElementById('mediaSort') &&
+    !!doc.getElementById('mediaCount') && doc.getElementById('mediaSort').options.length === 3);
   check('empty media library explains itself', /no media|chưa có tệp/i.test(doc.getElementById('mediaGrid').textContent));
 
   // multiview

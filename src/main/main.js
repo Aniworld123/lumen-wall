@@ -318,11 +318,18 @@ ipcMain.handle('media:pick', async () => {
   const videoExt = /^(mp4|webm|mov|m4v|ogv|mkv)$/i;
   return result.filePaths.map((filePath) => {
     const ext = (filePath.split('.').pop() || '').toLowerCase();
+    let size = 0;
+    try {
+      size = require('fs').statSync(filePath).size;
+    } catch (err) {
+      size = 0;
+    }
     return {
       path: filePath,
       url: pathToFileURL(filePath).href,
       name: require('path').basename(filePath),
-      type: videoExt.test(ext) ? 'video' : 'image'
+      type: videoExt.test(ext) ? 'video' : 'image',
+      size
     };
   });
 });
