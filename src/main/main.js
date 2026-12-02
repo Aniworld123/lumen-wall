@@ -292,6 +292,41 @@ ipcMain.handle('recording:save', async (_e, payload) => {
   }
 });
 
+/* ------------------------------------------------------------------ media */
+const { pathToFileURL } = require('url');
+
+ipcMain.handle('media:url', (_e, filePath) => {
+  if (!filePath || typeof filePath !== 'string') return '';
+  try {
+    return pathToFileURL(filePath).href;
+  } catch (err) {
+    return '';
+  }
+});
+
+ipcMain.handle('media:pick', async () => {
+  const result = await dialog.showOpenDialog(controlWindow || undefined, {
+    title: 'Add images or videos',
+    properties: ['openFile', 'multiSelections'],
+    filters: [
+      { name: 'Images', extensions: ['png', 'jpg', 'jpeg', 'gif', 'webp', 'bmp', 'svg', 'avif'] },
+      { name: 'Videos', extensions: ['mp4', 'webm', 'mov', 'm4v', 'ogv', 'mkv'] },
+      { name: 'All files', extensions: ['*'] }
+    ]
+  });
+  if (result.canceled || !result.filePaths) return [];
+  const videoExt = /^(mp4|webm|mov|m4v|ogv|mkv)$/i;
+  return result.filePaths.map((filePath) => {
+    const ext = (filePath.split('.').pop() || '').toLowerCase();
+    return {
+      path: filePath,
+      url: pathToFileURL(filePath).href,
+      name: require('path').basename(filePath),
+      type: videoExt.test(ext) ? 'video' : 'image'
+    };
+  });
+});
+
 ipcMain.on('net:frame', (_e, payload) => {
   if (!payload) return;
   net.sendFrame(payload);

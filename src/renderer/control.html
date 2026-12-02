@@ -42,6 +42,9 @@
     <symbol id="i-next" viewBox="0 0 24 24"><path d="M6 5l9 7-9 7z" fill="currentColor" stroke="none"/><path d="M18 5v14"/></symbol>
     <symbol id="i-prev" viewBox="0 0 24 24"><path d="M18 5l-9 7 9 7z" fill="currentColor" stroke="none"/><path d="M6 5v14"/></symbol>
     <symbol id="i-loop" viewBox="0 0 24 24"><path d="M4 10a6 6 0 0 1 6-6h9M20 14a6 6 0 0 1-6 6H5"/><path d="M16 1l3 3-3 3M8 23l-3-3 3-3"/></symbol>
+    <symbol id="i-columns" viewBox="0 0 24 24"><rect x="3" y="5" width="7.5" height="14" rx="1.6"/><rect x="13.5" y="5" width="7.5" height="14" rx="1.6"/></symbol>
+    <symbol id="i-swap" viewBox="0 0 24 24"><path d="M4 8h13l-3-3M20 16H7l3 3"/></symbol>
+    <symbol id="i-film" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="14" rx="2"/><path d="M7 5v14M17 5v14M3 9.5h4M3 14.5h4M17 9.5h4M17 14.5h4"/></symbol>
     <symbol id="i-list" viewBox="0 0 24 24"><path d="M8 6h13M8 12h13M8 18h13M3.5 6h.01M3.5 12h.01M3.5 18h.01"/></symbol>
   </svg>
 
@@ -121,6 +124,9 @@
             <button class="tab" data-tab="multiview">
               <svg class="ico"><use href="#i-grid" /></svg><span data-i18n="multiview">Multiview</span>
             </button>
+            <button class="tab" data-tab="media">
+              <svg class="ico"><use href="#i-film" /></svg><span data-i18n="media">Media</span>
+            </button>
           </div>
           <div class="spacer"></div>
           <button class="btn mini" id="btnAddScene" data-i18n-title="newScene"><svg class="ico"><use href="#i-plus" /></svg></button>
@@ -132,6 +138,19 @@
 
         <div class="tab-panel hidden" id="tabMultiview">
           <div class="mv-grid" id="mvGrid"></div>
+        </div>
+
+        <div class="tab-panel hidden" id="tabMedia">
+          <div class="media-bar">
+            <button class="btn primary" id="mediaAdd">
+              <svg class="ico"><use href="#i-plus" /></svg><span data-i18n="addMedia">Add images / videos</span>
+            </button>
+            <button class="btn mini ghost" id="mediaClear" data-i18n-title="removeMedia">
+              <svg class="ico"><use href="#i-trash" /></svg>
+            </button>
+          </div>
+          <p class="hint media-hint" data-i18n="mediaHint">Click a file to place it on the current scene.</p>
+          <div class="media-grid" id="mediaGrid"></div>
         </div>
 
         <div class="tab-panel hidden" id="tabPlaylist">
@@ -157,6 +176,9 @@
         <span class="tag" id="previewTag">1920 × 1080</span>
         <span class="tag soft" id="fpsTag">0 fps</span>
         <div class="spacer"></div>
+        <button class="btn mini ghost" id="btnLayout" data-i18n-title="layoutDual">
+          <svg class="ico"><use href="#i-columns" /></svg>
+        </button>
         <button class="btn mini ghost" id="btnGuides" data-i18n-title="preview">
           <svg class="ico"><use href="#i-grid" /></svg>
         </button>
@@ -169,6 +191,28 @@
           <div class="g-safe"></div>
           <div class="g-center-v"></div>
           <div class="g-center-h"></div>
+        </div>
+      </div>
+
+      <div class="dual-stage" id="dualStage" hidden>
+        <div class="dual-pane">
+          <div class="dual-head">
+            <span class="dual-tag" id="dualTagA">PVW</span>
+            <select class="dual-select" id="dualSelA"></select>
+          </div>
+          <div class="dual-screen"><canvas id="dualCanvasA"></canvas></div>
+        </div>
+        <div class="dual-mid">
+          <button class="btn mini ghost dual-swap" id="btnSwap" data-i18n-title="swap">
+            <svg class="ico"><use href="#i-swap" /></svg>
+          </button>
+        </div>
+        <div class="dual-pane">
+          <div class="dual-head">
+            <span class="dual-tag live" id="dualTagB">PGM</span>
+            <select class="dual-select" id="dualSelB"></select>
+          </div>
+          <div class="dual-screen"><canvas id="dualCanvasB"></canvas></div>
         </div>
       </div>
 

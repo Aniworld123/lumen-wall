@@ -40,6 +40,8 @@
   let cameraDevices = [];
   let pvwComp = null;
   let mvComps = new Map();
+  const dualComps = { a: null, b: null };
+  let dualSig = '';
   let dataTimer = null;
   let recordState = { active: false, startedAt: 0 };
   const lastFetch = new Map();
@@ -91,6 +93,8 @@
     bindLayers();
     bindInspector();
     bindPvw();
+    bindDual();
+    bindMedia();
     bindRecord();
     startDataSources();
     bindKeyboard();
@@ -149,6 +153,9 @@
     });
     if (!st.scenes.find((s) => s.id === st.activeSceneId)) st.activeSceneId = st.scenes[0].id;
     if (!st.scenes.find((s) => s.id === st.previewSceneId)) st.previewSceneId = st.activeSceneId;
+    st.layout = st.layout === 'dual' ? 'dual' : 'single';
+    st.dual = Object.assign({ a: 'preview', b: 'program' }, st.dual || {});
+    st.media = Array.isArray(st.media) ? st.media : [];
     st.playlist = st.playlist && Array.isArray(st.playlist.items) ? st.playlist : { items: [], playing: false, index: 0, loop: true };
     st.playlist.items = st.playlist.items.filter((it) => st.scenes.some((sc) => sc.id === it.sceneId));
     st.playlist.items = st.playlist.items.map((it) => Object.assign({
@@ -312,6 +319,8 @@
     renderStatus();
     renderPvw();
     renderMultiview();
+    renderMedia();
+    renderDual();
     syncPreview(false);
     setGuidesVisible(true);
   }
@@ -623,6 +632,263 @@
     }
     btn.addEventListener('click', take);
     renderPvw();
+  }
+
+  /* ---------------------------------------------------------- dual screens */
+  function sceneByRef(ref) {
+    if (ref === 'preview') {
+      return state.scenes.find((sc) => sc.id === state.previewSceneId) || currentScene();
+    }
+    if (ref === 'program') return currentScene();
+    const screen = state.screens.find((x) => x.id === ref);
+    if (!screen) return currentScene();
+    if (screen.sceneMode === 'scene') {
+      return state.scenes.find((sc) => sc.id === screen.sceneId) || currentScene();
+    }
+    return currentScene();
+  }
+
+  function applyLayout() {
+    const dual = state.layout === 'dual';
+    const single = $('#previewWrap');
+    const dualEl = $('#dualStage');
+    if (single) single.hidden = dual;
+    if (dualEl) dualEl.hidden = !dual;
+    const btn = $('#btnLayout');
+    if (btn) btn.classList.toggle('on', dual);
+    if (previewComp) {
+      if (dual) previewComp.stop();
+      else previewComp.start();
+    }
+    renderDual();
+  }
+
+  function fillDualSelects(force) {
+    const sig = state.screens.map((x) => x.id + x.name).join('|');
+    if (!force && sig === dualSig) return;
+    dualSig = sig;
+    const opts = [
+      `<option value="preview">${t('sourcePreview')}</option>`,
+      `<option value="program">${t('sourceProgram')}</option>`
+    ].concat(state.screens.map((sc) => `<option value="${sc.id}">${escapeHtml(sc.name)}</option>`)).join('');
+    ['A', 'B'].forEach((k) => {
+      const sel = $('#dualSel' + k);
+      if (!sel) return;
+      sel.innerHTML = opts;
+      sel.value = k === 'A' ? state.dual.a || 'preview' : state.dual.b || 'program';
+      sel.onchange = () => {
+        if (k === 'A') state.dual.a = sel.value;
+        else state.dual.b = sel.value;
+        persist();
+        renderDual();
+      };
+    });
+  }
+
+  function renderDual() {
+    const canvasA = $('#dualCanvasA');
+    const canvasB = $('#dualCanvasB');
+    if (!canvasA || !canvasB) return;
+    fillDualSelects(false);
+
+    const refA = state.dual.a || 'preview';
+    const refB = state.dual.b || 'program';
+    const label = (ref) => (ref === 'preview' ? 'PVW' : ref === 'program' ? 'PGM' : 'OUT');
+    const tagA = $('#dualTagA');
+    const tagB = $('#dualTagB');
+    if (tagA) { tagA.textContent = label(refA); tagA.classList.toggle('live', refA === 'program'); }
+    if (tagB) { tagB.textContent = label(refB); tagB.classList.toggle('live', refB === 'program'); }
+
+    if (!window.LW || !LW.Compositor) return;
+    if (!dualComps.a) { dualComps.a = new LW.Compositor(canvasA); dualComps.a.resize(640, 360); }
+    if (!dualComps.b) { dualComps.b = new LW.Compositor(canvasB); dualComps.b.resize(640, 360); }
+
+    const sceneA = sceneByRef(refA);
+    const sceneB = sceneByRef(refB);
+    if (dualComps.a.scene !== sceneA) dualComps.a.setScene(sceneA);
+    if (dualComps.b.scene !== sceneB) dualComps.b.setScene(sceneB);
+
+    const programOpts = { blackout: !!state.blackout, freeze: !!state.freeze, brightness: 1 };
+    dualComps.a.setOptions(refA === 'program' ? programOpts : { blackout: false, freeze: !!state.freeze, brightness: 1 });
+    dualComps.b.setOptions(refB === 'program' ? programOpts : { blackout: false, freeze: !!state.freeze, brightness: 1 });
+
+    if (state.layout === 'dual') {
+      dualComps.a.start();
+      dualComps.b.start();
+    } else {
+      dualComps.a.stop();
+      dualComps.b.stop();
+    }
+  }
+
+  function toggleLayout() {
+    state.layout = state.layout === 'dual' ? 'single' : 'dual';
+    persist();
+    applyLayout();
+    setStatus(t(state.layout === 'dual' ? 'layoutDual' : 'layoutSingle'), 'ok');
+  }
+
+  function swapScreens() {
+    const { a, b } = state.dual;
+    state.dual = { a: b, b: a };
+    persist();
+    fillDualSelects(true);
+    renderDual();
+  }
+
+  function bindDual() {
+    const btn = $('#btnLayout');
+    if (btn) btn.addEventListener('click', toggleLayout);
+    const swap = $('#btnSwap');
+    if (swap) swap.addEventListener('click', swapScreens);
+    fillDualSelects(true);
+    applyLayout();
+  }
+
+  /* ---------------------------------------------------------- media library */
+  function renderMedia() {
+    const grid = $('#mediaGrid');
+    if (!grid) return;
+    if (!state.media.length) {
+      grid.innerHTML = `<div class="media-empty">${t('mediaEmpty')}</div>`;
+      return;
+    }
+    grid.innerHTML = state.media
+      .map((item) => `
+      <div class="media-card" data-media="${item.id}" title="${escapeHtml(item.name)}">
+        <div class="media-thumb">
+          ${item.type === 'video'
+            ? `<video src="${escapeHtml(item.url)}" muted preload="metadata"></video>`
+            : `<img src="${escapeHtml(item.url)}" alt="" />`}
+        </div>
+        <span class="media-kind">${item.type === 'video' ? 'VIDEO' : 'IMAGE'}</span>
+        <button class="media-del" data-media-del="${item.id}" title="${t('removeMedia')}">×</button>
+        <div class="media-meta"><div class="media-name">${escapeHtml(item.name)}</div></div>
+      </div>`)
+      .join('');
+  }
+
+  function addMediaItem(item) {
+    state.media.unshift({
+      id: uid('media'),
+      name: item.name || 'Media',
+      type: item.type === 'video' ? 'video' : 'image',
+      url: item.url || '',
+      path: item.path || ''
+    });
+    persist();
+    renderMedia();
+  }
+
+  async function addMediaFile(file) {
+    const fromDisk = !!(bridge && bridge.getFilePath && bridge.getFilePath(file));
+    if (!fromDisk && file.size > 60 * 1024 * 1024) {
+      toast(t('mediaTooBig'));
+      return null;
+    }
+    const url = await fileToSrc(file);
+    if (!url) return null;
+    const isVideo = /^video\//.test(file.type || '') ||
+      /\.(mp4|webm|mov|m4v|ogv|mkv)$/i.test(file.name || '');
+    const item = {
+      name: file.name || 'Media',
+      type: isVideo ? 'video' : 'image',
+      url,
+      path: (bridge && bridge.getFilePath && bridge.getFilePath(file)) || ''
+    };
+    addMediaItem(item);
+    return item;
+  }
+
+  function addMediaLayer(item) {
+    if (!item) return;
+    const type = item.type === 'video' ? 'video' : 'image';
+    const layer = LW.scenes.createLayer(type);
+    layer.name = item.name;
+    layer.src = item.url;
+    layer.fit = type === 'video' ? 'cover' : 'contain';
+    layer.x = 0.1;
+    layer.y = 0.1;
+    layer.w = 0.8;
+    layer.h = 0.8;
+    currentScene().layers.push(layer);
+    selectedLayerId = layer.id;
+    persist();
+    renderLayers();
+    renderInspector();
+    syncPreview(false);
+    setStatus(`${t('mediaAdded')}: ${item.name}`, 'ok');
+  }
+
+  async function pickMediaFiles() {
+    if (bridge && bridge.pickMedia) {
+      try {
+        const files = await bridge.pickMedia();
+        (files || []).forEach((f) => addMediaItem(f));
+        if (files && files.length) setStatus(`${t('media')}: +${files.length}`, 'ok');
+        return;
+      } catch (err) {
+        /* fall through to the browser picker */
+      }
+    }
+    const input = document.createElement('input');
+    input.type = 'file';
+    input.multiple = true;
+    input.accept = 'image/*,video/*';
+    input.onchange = async () => {
+      const files = Array.from(input.files || []);
+      for (const file of files) await addMediaFile(file);
+    };
+    input.click();
+  }
+
+  function bindMedia() {
+    const add = $('#mediaAdd');
+    if (add) add.addEventListener('click', pickMediaFiles);
+
+    const clear = $('#mediaClear');
+    if (clear) {
+      clear.addEventListener('click', () => {
+        state.media = [];
+        persist();
+        renderMedia();
+      });
+    }
+
+    const grid = $('#mediaGrid');
+    if (grid) {
+      grid.addEventListener('click', (e) => {
+        const del = e.target.closest('[data-media-del]');
+        if (del) {
+          state.media = state.media.filter((m) => m.id !== del.dataset.mediaDel);
+          persist();
+          renderMedia();
+          setStatus(t('mediaRemoved'), 'ok');
+          return;
+        }
+        const card = e.target.closest('[data-media]');
+        if (!card) return;
+        const item = state.media.find((m) => m.id === card.dataset.media);
+        if (item) addMediaLayer(item);
+      });
+    }
+
+    // drag & drop onto the stage
+    const stage = document.querySelector('.stage-col');
+    if (stage) {
+      const stop = (e) => { e.preventDefault(); e.stopPropagation(); };
+      stage.addEventListener('dragover', (e) => { stop(e); stage.classList.add('drag-over'); });
+      stage.addEventListener('dragleave', (e) => { stop(e); stage.classList.remove('drag-over'); });
+      stage.addEventListener('drop', async (e) => {
+        stop(e);
+        stage.classList.remove('drag-over');
+        const files = Array.from((e.dataTransfer && e.dataTransfer.files) || []);
+        for (const file of files) {
+          const item = await addMediaFile(file);
+          if (item) addMediaLayer(item);
+        }
+      });
+    }
   }
 
   /* ------------------------------------------------------------ multiview */
@@ -986,6 +1252,7 @@
       $('#tabScenes').classList.toggle('hidden', activeTab !== 'scenes');
       $('#tabPlaylist').classList.toggle('hidden', activeTab !== 'playlist');
       $('#tabMultiview').classList.toggle('hidden', activeTab !== 'multiview');
+      $('#tabMedia').classList.toggle('hidden', activeTab !== 'media');
       const add = $('#btnAddScene');
       if (add) add.style.display = activeTab === 'scenes' ? '' : 'none';
       renderMultiview();
@@ -1422,6 +1689,7 @@
       if (e.metaKey || e.ctrlKey || e.altKey) return;
       const k = e.key.toLowerCase();
       if (e.key === 'Enter') { take(); return; }
+      if (k === 'd') { toggleLayout(); return; }
       if (k === 'b') { state.blackout = !state.blackout; persist(); renderHeader(); syncPreview(false); }
       else if (k === 'f') { state.freeze = !state.freeze; persist(); renderHeader(); syncPreview(false); }
       else if (k === 'p') { togglePlay(); }

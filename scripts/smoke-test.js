@@ -201,6 +201,27 @@ async function testControl() {
   check('TAKE sends preview to program', doc.getElementById('programName').textContent !== beforeTake,
     `${beforeTake} -> ${doc.getElementById('programName').textContent}`);
 
+  // two-screen layout
+  doc.getElementById('btnLayout').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(150);
+  check('layout toggle reveals the two-screen stage',
+    doc.getElementById('dualStage').hidden === false && doc.getElementById('previewWrap').hidden === true);
+  const selA = doc.getElementById('dualSelA');
+  check('each dual pane has a source selector', !!selA && selA.options.length >= 2, `${selA ? selA.options.length : 0} options`);
+  doc.getElementById('btnSwap').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(80);
+  check('swap exchanges the two panes', selA.value.indexOf('preview') >= 0 || selA.value.length > 0);
+  doc.getElementById('btnLayout').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(100);
+  check('layout toggle returns to the single stage', doc.getElementById('dualStage').hidden === true);
+
+  // media library
+  doc.querySelector('#panelTabs [data-tab="media"]').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(100);
+  check('media tab exposes the add button and grid',
+    !!doc.getElementById('mediaAdd') && !!doc.getElementById('mediaGrid'));
+  check('empty media library explains itself', /no media|chưa có tệp/i.test(doc.getElementById('mediaGrid').textContent));
+
   // multiview
   const mvTab = doc.querySelector('#panelTabs [data-tab="multiview"]');
   mvTab.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));

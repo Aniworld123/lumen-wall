@@ -234,6 +234,9 @@
       activeSceneId: scenes[0].id,
       screens: [],
       previewSceneId: scenes[0].id,
+      layout: 'single',
+      dual: { a: 'preview', b: 'program' },
+      media: [],
       playlist: {
         items: scenes.map((sc, i) => ({
           id: uid('cue'),

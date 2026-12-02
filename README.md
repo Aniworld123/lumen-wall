@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-37%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-43%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -42,6 +42,8 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 |---|---|
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
+| **Two-screen layout** | Switch the stage to a **PREVIEW \| PROGRAM** pair (or any two LED outputs) with one click — each pane has its own source selector and a swap button, exactly like a hardware switcher. |
+| **Media library** | Drop images and videos into a library tab, see thumbnails, and click one to place it on the current scene. Drag files straight onto the stage too. |
 | **Preview / program switching** | Separate PVW and PGM buses: click a scene to preview it (thumbnail + full inspection), then **TAKE** it to air with the transition of your choice. Program is always safe. |
 | **Multiview** | A thumbnail wall of every scene with live preview and PGM/PVW badges — click to preview, double-click to take it to air. |
 | **Chroma / luma key** | GPU (WebGL) colour keyer on image, video and camera layers, with key colour, tolerance, softness and spill suppression — drop a presenter over a background without external tools. |
@@ -217,9 +219,38 @@ your local network — do not expose the port to the internet.
 | `G` | Toggle preview guides |
 | `1` … `9` | Recall scene 1–9 |
 | `Enter` | TAKE preview to program |
+| `D` | Two-screen layout on / off |
 | `Esc` | Deselect layer / leave output fullscreen |
 | `I` | (on an output window) show the output name |
 | double-click | (on an output window) go fullscreen |
+
+### Two-screen layout
+
+Press the layout button in the stage toolbar (shortcut `D`) to turn the stage into two panes:
+**PREVIEW** on the left, **PROGRAM** on the right. Each pane has a source dropdown so you can show
+anything in either half — the preview bus, the program bus, or a specific LED output — and the middle
+button swaps the two sides. The choice is saved with the show, so the app reopens in the layout you
+were using.
+
+<div align="center">
+<img src="docs/screenshot-dual-screen.png" width="70%" alt="Two-screen layout with preview and program" />
+</div>
+
+### Media library
+
+The **Media** tab is where your stills and clips live:
+
+* **Add images / videos** opens a file picker (multi-select); in the browser preview you can also use
+  the normal file dialog.
+* Each file gets a thumbnail card — click a card to place it on the current scene as an image or video
+  layer, sized and centred automatically. Remove a card with the × button (the layer on screen stays).
+* **Drag & drop**: drop files anywhere on the stage to add them as layers in one go.
+* Files are referenced by path (no copying, no cloud); videos loop by default and can be trimmed with
+  the crop controls.
+
+<div align="center">
+<img src="docs/screenshot-media-library.png" width="70%" alt="Media library with thumbnails" />
+</div>
 
 ### Preview, program and TAKE
 
@@ -325,6 +356,7 @@ output windows load instantly.
 - [x] Preview/program buses with TAKE
 - [x] Chroma/luma key, colour correction, crop, live data text, program recording
 - [x] Multiview and a tally/automation HTTP API
+- [x] Two-screen stage layout and a media library with drag & drop
 - [ ] Audio mixer for embedded media sound
 - [ ] Stream output (RTMP/SRT) from the program bus
 - [ ] Multi-machine sync (one control surface, many players)
@@ -365,6 +397,8 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 |---|---|
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
+| **Giao diện hai màn hình** | Chuyển khung hình thành cặp **XEM TRƯỚC \| CHƯƠNG TRÌNH** (hoặc hai đầu ra LED bất kỳ) bằng một nút — mỗi bên có ô chọn nguồn riêng và nút đổi chỗ. |
+| **Thư viện ảnh / video** | Kéo ảnh, video vào tab Thư viện, xem ảnh thu nhỏ, bấm để đưa vào kịch bản hiện tại. Cũng có thể kéo tệp thả thẳng vào khung hình. |
 | **Chuyển nguồn xem trước / lên sóng** | Hai bus PVW và PGM: bấm kịch bản để xem trước (có ảnh thu nhỏ), rồi **TAKE** để đưa lên sóng với chuyển cảnh tuỳ chọn. |
 | **Đa cửa sổ (multiview)** | Tường ảnh thu nhỏ của mọi kịch bản kèm nhãn PGM/PVW trực tiếp — bấm để xem trước, bấm đúp để lên sóng. |
 | **Tách nền chroma / luma** | Key màu bằng GPU (WebGL) cho lớp hình, video và camera: màu key, dung sai, độ mềm và khử viền xanh — đưa người dẫn lên phông nền mà không cần phần mềm khác. |
@@ -486,9 +520,36 @@ Khi đặt mã truy cập, gửi kèm `?pin=` hoặc header `x-lumenwall-pin`. A
 | `G` | Bật / tắt lưới căn chỉnh |
 | `1` … `9` | Gọi kịch bản 1–9 |
 | `Enter` | TAKE phần xem trước lên sóng |
+| `D` | Bật / tắt giao diện hai màn hình |
 | `Esc` | Bỏ chọn lớp / thoát toàn màn hình |
 | `I` | (trên cửa sổ đầu ra) hiện tên đầu ra |
 | nhấp đúp | (trên cửa sổ đầu ra) vào toàn màn hình |
+
+### Giao diện hai màn hình
+
+Bấm nút bố cục trên thanh công cụ khung hình (phím tắt `D`) để tách thành hai khung:
+**XEM TRƯỚC** bên trái, **CHƯƠNG TRÌNH** bên phải. Mỗi khung có ô chọn nguồn — có thể hiển thị bus
+xem trước, bus chương trình hoặc một đầu ra LED cụ thể — nút ở giữa đổi chỗ hai bên. Lựa chọn được
+lưu cùng show, mở lại app vẫn giữ đúng bố cục.
+
+<div align="center">
+<img src="docs/screenshot-dual-screen.png" width="70%" alt="Giao diện hai màn hình xem trước và chương trình" />
+</div>
+
+### Thư viện ảnh / video
+
+Tab **Thư viện** là nơi chứa ảnh và clip:
+
+* **Thêm ảnh / video** mở hộp chọn tệp (chọn được nhiều tệp).
+* Mỗi tệp có một thẻ ảnh thu nhỏ — bấm vào thẻ để đưa vào kịch bản hiện tại thành lớp ảnh hoặc video,
+  tự canh giữa và đặt kích thước. Nút × xoá khỏi thư viện (lớp đang hiển thị vẫn giữ nguyên).
+* **Kéo & thả**: thả tệp vào bất kỳ đâu trong khung hình để thêm thành lớp ngay.
+* Tệp được tham chiếu theo đường dẫn (không copy, không cloud); video tự lặp và có thể cắt bằng mục
+  Cắt khung.
+
+<div align="center">
+<img src="docs/screenshot-media-library.png" width="70%" alt="Thư viện ảnh và video" />
+</div>
 
 ### Xem trước, lên sóng và phím TAKE
 
