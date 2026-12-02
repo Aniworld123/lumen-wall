@@ -188,7 +188,7 @@
     <!-- ------------------------------------------------------------ -->
     <section class="stage-col">
       <div class="stage-toolbar">
-        <span class="tag" id="previewTag">1920 × 1080</span>
+        <button class="tag tag-btn" id="previewTag" data-i18n-title="screenSize">1920 × 1080</button>
         <span class="tag soft" id="fpsTag">0 fps</span>
         <div class="spacer"></div>
         <button class="btn mini ghost" id="btnLayout" data-i18n-title="layoutDual">
@@ -199,7 +199,42 @@
         </button>
       </div>
 
+      <div class="size-pop" id="sizePop" hidden>
+        <div class="size-pop-head">
+          <strong data-i18n="screenSize">Screen size</strong>
+          <span id="sizePopName" class="size-pop-name"></span>
+          <div class="spacer"></div>
+          <button class="btn mini ghost" id="sizePopClose">✕</button>
+        </div>
+        <div class="row"><label data-i18n="content">Content</label>
+          <select id="sizePreset"></select>
+        </div>
+        <div class="row"><label>W / H</label>
+          <div style="display:flex;gap:6px">
+            <input type="number" id="sizeW" min="8" max="16384" step="1" />
+            <input type="number" id="sizeH" min="8" max="8192" step="1" />
+          </div>
+        </div>
+        <div class="row"><label data-i18n="scaling">Scaling</label>
+          <select id="sizeScaling">
+            <option value="fit" data-i18n="fit">Fit</option>
+            <option value="fill" data-i18n="fill">Fill</option>
+            <option value="stretch" data-i18n="stretch">Stretch</option>
+            <option value="pixel" data-i18n="pixelPerfect">Pixel perfect</option>
+          </select>
+        </div>
+        <p class="hint" data-i18n="screenSizeHint">Any size works — LED processors, long strips, small matrices.</p>
+      </div>
+
       <div class="preview-wrap" id="previewWrap">
+        <div class="stage-overlay" id="stageOverlay">
+          <div class="sel-box" id="selBox" hidden>
+            <i class="sel-h" data-handle="nw"></i><i class="sel-h" data-handle="n"></i><i class="sel-h" data-handle="ne"></i>
+            <i class="sel-h" data-handle="w"></i><i class="sel-h" data-handle="e"></i>
+            <i class="sel-h" data-handle="sw"></i><i class="sel-h" data-handle="s"></i><i class="sel-h" data-handle="se"></i>
+          </div>
+          <div class="sel-tip" id="selTip" hidden></div>
+        </div>
         <canvas id="preview"></canvas>
         <div class="live-flag"><span class="pulse"></span><span data-i18n="live">LIVE</span></div>
         <div class="guides" id="guides">

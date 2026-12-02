@@ -96,6 +96,8 @@
     bindDual();
     bindMedia();
     bindSimpleWorkspace();
+    bindStageEditing();
+    bindScreenSize();
     applyUiMode();
     bindGlobalDrop();
     bindRecord();
@@ -135,6 +137,11 @@
 
     LW.listCameras().then((list) => { cameraDevices = list; });
     startPlaylistClock();
+    if (state.uiMode !== 'pro') {
+      selectedLayerId = null;
+      renderLayers();
+      renderInspector();
+    }
 
     setStatus(t('saved'), 'ok');
   }
@@ -287,12 +294,35 @@
     const screen = programScreen();
     const cw = (screen && screen.contentW) || 1920;
     const ch = (screen && screen.contentH) || 1080;
-    const maxW = 1280;
-    const scale = Math.min(1, maxW / cw);
+    // render at (at most) 1600 px wide, then fit the element to the available box
+    const scale = Math.min(1, 1600 / cw);
     previewComp.resize(Math.round(cw * scale), Math.round(ch * scale));
+    fitPreviewElement(cw, ch);
     const tag = $('#previewTag');
     if (tag) tag.textContent = `${cw} × ${ch}`;
-    requestAnimationFrame(positionGuides);
+    requestAnimationFrame(() => {
+      positionGuides();
+      updateSelectionBox();
+    });
+  }
+
+  /** Scale the canvas element so any content aspect fills the preview box. */
+  function fitPreviewElement(cw, ch) {
+    const wrap = $('#previewWrap');
+    const canvas = $('#preview');
+    if (!wrap || !canvas || wrap.hidden) return;
+    const pad = 28;
+    const boxW = Math.max(120, wrap.clientWidth - pad);
+    const boxH = Math.max(80, wrap.clientHeight - pad);
+    const ar = cw / ch;
+    let w = boxW;
+    let h = w / ar;
+    if (h > boxH) {
+      h = boxH;
+      w = h * ar;
+    }
+    canvas.style.width = `${Math.round(w)}px`;
+    canvas.style.height = `${Math.round(h)}px`;
   }
 
   /** keep the safe-area guides glued to the live preview canvas */
@@ -327,6 +357,7 @@
     renderMediaStrip();
     renderSceneStrip();
     renderDual();
+    updateSelectionBox();
     syncPreview(false);
     setGuidesVisible(true);
   }
@@ -640,6 +671,326 @@
     renderPvw();
   }
 
+  /* ----------------------------------------------------- on-screen editing */
+  let drag = null;
+
+  function screenRect() {
+    const canvas = $('#preview');
+    if (!canvas) return null;
+    const r = canvas.getBoundingClientRect();
+    if (!r.width || !r.height) return null;
+    return r;
+  }
+
+  function layerAt(px, py) {
+    const scene = currentScene();
+    if (!scene) return null;
+    for (let i = scene.layers.length - 1; i >= 0; i -= 1) {
+      const l = scene.layers[i];
+      if (l.visible === false) continue;
+      const x = l.x || 0;
+      const y = l.y || 0;
+      const w = l.w == null ? 1 : l.w;
+      const h = l.h == null ? 1 : l.h;
+      if (px >= x && px <= x + w && py >= y && py <= y + h) return l;
+    }
+    return null;
+  }
+
+  function updateSelectionBox() {
+    const box = $('#selBox');
+    const tip = $('#selTip');
+    const overlay = $('#stageOverlay');
+    const layer = selectedLayer();
+    const rect = screenRect();
+    const simple = state.layout !== 'dual';
+    if (!box || !overlay) return;
+    if (!layer || !rect || !simple) {
+      if (box) box.hidden = true;
+      if (tip) tip.hidden = true;
+      return;
+    }
+    const orect = overlay.getBoundingClientRect();
+    const x = (layer.x || 0) * rect.width + (rect.left - orect.left);
+    const y = (layer.y || 0) * rect.height + (rect.top - orect.top);
+    box.hidden = false;
+    box.style.left = `${x}px`;
+    box.style.top = `${y}px`;
+    box.style.width = `${(layer.w == null ? 1 : layer.w) * rect.width}px`;
+    box.style.height = `${(layer.h == null ? 1 : layer.h) * rect.height}px`;
+    if (tip) {
+      tip.hidden = false;
+      tip.textContent = `${Math.round((layer.w || 0) * 100)}% × ${Math.round((layer.h || 0) * 100)}%`;
+      tip.style.left = `${x + ((layer.w || 0) * rect.width) / 2}px`;
+      tip.style.top = `${y}px`;
+    }
+  }
+
+  function clamp(v, lo, hi) {
+    return Math.min(hi, Math.max(lo, v));
+  }
+
+  function applyDrag(e) {
+    if (!drag) return;
+    const rect = drag.rect;
+    const l = drag.layer;
+    const dx = (e.clientX - drag.startX) / rect.width;
+    const dy = (e.clientY - drag.startY) / rect.height;
+    const o = drag.orig;
+
+    if (drag.mode === 'move') {
+      let nx = clamp(o.x + dx, -o.w + 0.05, 1 - 0.05);
+      let ny = clamp(o.y + dy, -o.h + 0.05, 1 - 0.05);
+      // light snapping to the frame edges and centre
+      [0, 0.5 - o.w / 2, 1 - o.w].forEach((snap) => {
+        if (Math.abs(nx - snap) < 0.012) nx = snap;
+      });
+      [0, 0.5 - o.h / 2, 1 - o.h].forEach((snap) => {
+        if (Math.abs(ny - snap) < 0.012) ny = snap;
+      });
+      l.x = nx;
+      l.y = ny;
+    } else {
+      const h = drag.handle;
+      let x = o.x;
+      let y = o.y;
+      let w = o.w;
+      let hh = o.h;
+      if (h.indexOf('w') >= 0) {
+        x = clamp(o.x + dx, o.x + o.w - 1, o.x + o.w - 0.02);
+        w = o.w + (o.x - x);
+      }
+      if (h.indexOf('e') >= 0) w = clamp(o.w + dx, 0.02, 1 - o.x);
+      if (h.indexOf('n') >= 0) {
+        y = clamp(o.y + dy, o.y + o.h - 1, o.y + o.h - 0.02);
+        hh = o.h + (o.y - y);
+      }
+      if (h.indexOf('s') >= 0) hh = clamp(o.h + dy, 0.02, 1 - o.y);
+
+      if (e.shiftKey && o.w > 0 && o.h > 0) {
+        const ratio = o.w / o.h;
+        if (Math.abs(w / Math.max(hh, 0.001) - ratio) > 0.001) {
+          if (h.length === 2) hh = w / ratio;
+        }
+      }
+      l.x = x;
+      l.y = y;
+      l.w = w;
+      l.h = hh;
+    }
+
+    updateSelectionBox();
+    renderInspectorValuesOnly();
+  }
+
+  function renderInspectorValuesOnly() {
+    const layer = selectedLayer();
+    if (!layer) return;
+    ['x', 'y', 'w', 'h'].forEach((key) => {
+      const el = document.querySelector(`#inspector [data-key="${key}"]`);
+      if (!el) return;
+      const val = layer[key] == null ? 0 : layer[key];
+      el.value = String(Math.round(val * 1000) / 10);
+      const label = el.parentElement && el.parentElement.querySelector('.insp-val');
+      if (label) label.textContent = `${Math.round(val * 100)}%`;
+    });
+  }
+
+  function endDrag() {
+    if (!drag) return;
+    drag = null;
+    window.removeEventListener('pointermove', applyDrag);
+    persist();
+    renderLayers();
+    renderInspector();
+    updateSelectionBox();
+  }
+
+  function bindStageEditing() {
+    const canvas = $('#preview');
+    const box = $('#selBox');
+    if (!canvas || !box) return;
+
+    const startDrag = (mode, e, handle) => {
+      const layer = selectedLayer();
+      const rect = screenRect();
+      if (!layer || !rect) return;
+      drag = {
+        mode,
+        handle: handle || '',
+        layer,
+        startX: e.clientX,
+        startY: e.clientY,
+        rect,
+        orig: { x: layer.x || 0, y: layer.y || 0, w: layer.w == null ? 1 : layer.w, h: layer.h == null ? 1 : layer.h }
+      };
+      window.addEventListener('pointermove', applyDrag);
+      window.addEventListener('pointerup', endDrag, { once: true });
+      e.preventDefault();
+    };
+
+    canvas.addEventListener('pointerdown', (e) => {
+      if (state.layout === 'dual' || e.button !== 0) return;
+      const rect = screenRect();
+      if (!rect) return;
+      const px = (e.clientX - rect.left) / rect.width;
+      const py = (e.clientY - rect.top) / rect.height;
+      const hit = layerAt(px, py);
+      if (!hit) {
+        selectedLayerId = null;
+        renderLayers();
+        renderInspector();
+        updateSelectionBox();
+        return;
+      }
+      if (selectedLayerId !== hit.id) {
+        selectedLayerId = hit.id;
+        renderLayers();
+        renderInspector();
+      }
+      updateSelectionBox();
+      startDrag('move', e);
+    });
+
+    box.addEventListener('pointerdown', (e) => {
+      const handle = e.target.closest('[data-handle]');
+      if (!handle) return;
+      e.stopPropagation();
+      startDrag('resize', e, handle.dataset.handle);
+    });
+
+    // double-click fills the frame with the selected layer
+    canvas.addEventListener('dblclick', (e) => {
+      const rect = screenRect();
+      const layer = selectedLayer();
+      if (!rect || !layer) return;
+      const px = (e.clientX - rect.left) / rect.width;
+      const py = (e.clientY - rect.top) / rect.height;
+      if (layerAt(px, py) !== layer) return;
+      layer.x = 0;
+      layer.y = 0;
+      layer.w = 1;
+      layer.h = 1;
+      persist();
+      renderLayers();
+      renderInspector();
+      updateSelectionBox();
+      setStatus(t('dragHintLayer'), 'ok');
+    });
+
+    // arrow keys nudge, shift = bigger steps
+    document.addEventListener('keydown', (e) => {
+      const layer = selectedLayer();
+      if (!layer) return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'SELECT' || tag === 'TEXTAREA') return;
+      const step = e.shiftKey ? 0.05 : 0.01;
+      let handled = true;
+      if (e.key === 'ArrowLeft') layer.x = clamp((layer.x || 0) - step, 0, 1 - (layer.w || 0));
+      else if (e.key === 'ArrowRight') layer.x = clamp((layer.x || 0) + step, 0, 1 - (layer.w || 0));
+      else if (e.key === 'ArrowUp') layer.y = clamp((layer.y || 0) - step, 0, 1 - (layer.h || 0));
+      else if (e.key === 'ArrowDown') layer.y = clamp((layer.y || 0) + step, 0, 1 - (layer.h || 0));
+      else handled = false;
+      if (!handled) return;
+      e.preventDefault();
+      persist();
+      updateSelectionBox();
+      renderInspectorValuesOnly();
+    });
+
+    window.addEventListener('resize', updateSelectionBox);
+    let fitTimer = null;
+    window.addEventListener('resize', () => {
+      clearTimeout(fitTimer);
+      fitTimer = setTimeout(() => syncPreview(false), 120);
+    });
+  }
+
+  /* --------------------------------------------------------- screen size */
+  function screenTarget() {
+    return state.screens.find((x) => x.id === selectedOutputId) || programScreen() || state.screens[0] || null;
+  }
+
+  function openSizePop() {
+    const pop = $('#sizePop');
+    if (!pop) return;
+    const screen = screenTarget();
+    if (!screen) return;
+    const presetSel = $('#sizePreset');
+    if (presetSel) {
+      const cur = `${screen.contentW}x${screen.contentH}`;
+      presetSel.innerHTML = CONTENT_PRESETS
+        .map((p) => `<option value="${p}" ${p === cur ? 'selected' : ''}>${p === 'custom' ? t('custom') : p.replace('x', ' × ')}</option>`)
+        .join('');
+      if (!CONTENT_PRESETS.includes(cur)) presetSel.value = 'custom';
+    }
+    const w = $('#sizeW');
+    const h = $('#sizeH');
+    if (w) w.value = screen.contentW;
+    if (h) h.value = screen.contentH;
+    const scale = $('#sizeScaling');
+    if (scale) scale.value = screen.scaling || 'fit';
+    const name = $('#sizePopName');
+    if (name) name.textContent = screen.name || '';
+    pop.hidden = false;
+    updateSelectionBox();
+  }
+
+  function applyScreenSize() {
+    const screen = screenTarget();
+    if (!screen) return;
+    const w = Math.max(8, Math.min(16384, Number($('#sizeW').value) || 8));
+    const h = Math.max(8, Math.min(8192, Number($('#sizeH').value) || 8));
+    screen.contentW = w;
+    screen.contentH = h;
+    const scale = $('#sizeScaling');
+    if (scale) screen.scaling = scale.value;
+    const presetSel = $('#sizePreset');
+    if (presetSel) presetSel.value = CONTENT_PRESETS.includes(`${w}x${h}`) ? `${w}x${h}` : 'custom';
+    persist();
+    renderOutputs();
+    syncPreview(false);
+    setStatus(`${t('screenSize')}: ${w} × ${h}`, 'ok');
+    setTimeout(updateSelectionBox, 60);
+  }
+
+  function bindScreenSize() {
+    const btn = $('#previewTag');
+    const pop = $('#sizePop');
+    if (!btn || !pop) return;
+    btn.addEventListener('click', (e) => {
+      e.stopPropagation();
+      if (pop.hidden) openSizePop();
+      else pop.hidden = true;
+    });
+    const close = $('#sizePopClose');
+    if (close) close.addEventListener('click', () => { pop.hidden = true; });
+    const presetSel = $('#sizePreset');
+    if (presetSel) {
+      presetSel.addEventListener('change', () => {
+        if (presetSel.value === 'custom') {
+          $('#sizeW').focus();
+          return;
+        }
+        const [w, h] = presetSel.value.split('x');
+        $('#sizeW').value = w;
+        $('#sizeH').value = h;
+        applyScreenSize();
+      });
+    }
+    ['#sizeW', '#sizeH'].forEach((sel) => {
+      const el = $(sel);
+      if (el) el.addEventListener('change', applyScreenSize);
+    });
+    const scale = $('#sizeScaling');
+    if (scale) scale.addEventListener('change', applyScreenSize);
+    document.addEventListener('pointerdown', (e) => {
+      if (pop.hidden) return;
+      if (pop.contains(e.target) || btn.contains(e.target)) return;
+      pop.hidden = true;
+    });
+  }
+
   /* ------------------------------------------------------- simple workspace */
   const stripComps = new Map();
 
@@ -745,7 +1096,7 @@
         if (!btn) return;
         const type = btn.dataset.quick;
         if (type === 'image' || type === 'video') {
-          pickMediaFiles();
+          pickMediaFiles({ place: true });
           return;
         }
         addLayerOfType(type);
@@ -1243,11 +1594,13 @@
       (types.indexOf('text/plain') >= 0 && String(dt.getData('text/plain')).indexOf('lwmedia:') === 0);
   }
 
-  async function pickMediaFiles() {
+  async function pickMediaFiles(opts) {
+    const place = !!(opts && opts.place);
     if (bridge && bridge.pickMedia) {
       try {
         const files = await bridge.pickMedia();
-        (files || []).forEach((f) => addMediaItem(f));
+        const added = (files || []).map((f) => addMediaItem(f));
+        if (place && added[0]) addMediaLayer(added[0]);
         if (files && files.length) setStatus(`${t('media')}: +${files.length}`, 'ok');
         return;
       } catch (err) {
@@ -1259,7 +1612,7 @@
     input.multiple = true;
     input.accept = 'image/*,video/*';
     input.onchange = async () => {
-      await ingestFiles(Array.from(input.files || []));
+      await ingestFiles(Array.from(input.files || []), place ? { place: true } : null);
     };
     input.click();
   }
@@ -1911,6 +2264,7 @@
   /* ----------------------------------------------------------------- layers */
   function renderLayers() {
     const list = $('#layerList');
+    setTimeout(updateSelectionBox, 0);
     const bar = $('#addLayerBar');
     if (bar && !bar.childElementCount) {
       bar.innerHTML = LW.scenes.LAYER_TYPES.map((type) => `
@@ -2035,6 +2389,7 @@
 
   function renderInspector() {
     const box = $('#inspector');
+    setTimeout(updateSelectionBox, 0);
     const layer = selectedLayer();
     if (!layer) {
       const sc = currentScene();

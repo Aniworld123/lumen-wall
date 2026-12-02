@@ -216,6 +216,25 @@ async function testControl() {
   await sleep(120);
   check('mode switch returns to the simple workspace', doc.body.dataset.ui === 'simple');
 
+  // on-screen editing + screen size
+  check('layer selection overlay has eight resize handles',
+    doc.querySelectorAll('#selBox .sel-h').length === 8,
+    `${doc.querySelectorAll('#selBox .sel-h').length} handles`);
+  const sizeBtn = doc.getElementById('previewTag');
+  check('screen size is editable from the toolbar', sizeBtn && sizeBtn.tagName === 'BUTTON');
+  sizeBtn.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  await sleep(80);
+  check('screen size popover opens with custom width and height',
+    doc.getElementById('sizePop').hidden === false &&
+    Number(doc.getElementById('sizeW').value) > 0 && Number(doc.getElementById('sizeH').value) > 0);
+  doc.getElementById('sizeW').value = '512';
+  doc.getElementById('sizeH').value = '256';
+  doc.getElementById('sizeW').dispatchEvent(new window.Event('change', { bubbles: true }));
+  await sleep(120);
+  check('custom screen size is applied', doc.getElementById('previewTag').textContent.indexOf('512') >= 0,
+    doc.getElementById('previewTag').textContent);
+  doc.getElementById('sizePopClose').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+
   // two-screen layout
   doc.getElementById('btnLayout').dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
   await sleep(150);

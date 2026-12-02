@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-49%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-53%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -43,6 +43,8 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 |---|---|
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
+| **Direct editing on the screen** | Click anything on the preview to select it, drag to move, drag the eight handles to resize (Shift keeps the aspect), double-click to fill the frame, arrow keys to nudge. A live `62% × 61%` badge shows the size. |
+| **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
 | **Two-screen layout** | Switch the stage to a **PREVIEW \| PROGRAM** pair (or any two LED outputs) with one click — each pane has its own source selector and a swap button, exactly like a hardware switcher. |
@@ -249,6 +251,30 @@ show now?*
 <img src="docs/screenshot-simple-edit.png" width="49%" alt="Simple workspace with the inspector open" />
 </div>
 
+### Moving and resizing on the screen
+
+Everything is editable right on the preview — no sliders required:
+
+* **Click** a layer on the screen to select it (orange box, eight handles).
+* **Drag the box** to move it; the edges snap to the frame edges and centre.
+* **Drag a handle** to resize; hold **Shift** while dragging a corner to keep the photo/video aspect.
+* **Double-click** the layer to fill the whole frame; **arrow keys** nudge it (hold Shift for bigger steps).
+* The badge above the box shows the live size in percent, and the inspector follows along.
+
+Photos and videos you drag in arrive at 80 % and centre themselves, so they are immediately resizable.
+
+### Screen size and shape
+
+The chip in the top-left of the screen (`1920 × 1080`) is a button: click it to type **any** content
+size — LED processor resolutions like 512 × 256, long strips like 3000 × 600, tiny matrices like
+128 × 64 — and pick how the content maps to the physical output (fit, fill, stretch, pixel perfect).
+The preview always scales to fit your window, so a small canvas still fills the screen area.
+
+<div align="center">
+<img src="docs/screenshot-resize.png" width="49%" alt="Resizing a layer on the screen" />
+<img src="docs/screenshot-screen-size.png" width="49%" alt="Custom screen size" />
+</div>
+
 ### Two-screen layout
 
 Press the layout button in the stage toolbar (shortcut `D`) to turn the stage into two panes:
@@ -399,6 +425,7 @@ output windows load instantly.
 - [x] Two-screen stage layout and a media library with drag & drop
 - [x] Media manager: search, sort, rename, multi-select, posters and cross-panel drag
 - [x] Simple workspace with a drop-anywhere target
+- [x] On-screen move/resize handles and fully custom screen size
 - [ ] Audio mixer for embedded media sound
 - [ ] Stream output (RTMP/SRT) from the program bus
 - [ ] Multi-machine sync (one control surface, many players)
@@ -439,6 +466,8 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 |---|---|
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
+| **Sửa trực tiếp trên màn hình** | Bấm vào bất cứ thứ gì trên khung hình để chọn, kéo để di chuyển, kéo 8 nút để đổi kích thước (giữ Shift để giữ tỉ lệ), bấm đúp để phủ kín, phím mũi tên để dịch. Có nhãn `62% × 61%` hiện kích thước liên tục. |
+| **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
 | **Giao diện hai màn hình** | Chuyển khung hình thành cặp **XEM TRƯỚC \| CHƯƠNG TRÌNH** (hoặc hai đầu ra LED bất kỳ) bằng một nút — mỗi bên có ô chọn nguồn riêng và nút đổi chỗ. |
@@ -586,6 +615,30 @@ LumenWall mở ra ở giao diện gọn, xoay quanh một câu hỏi: *bây gi�
 <div align="center">
 <img src="docs/screenshot-simple.png" width="49%" alt="Giao diện dễ dùng" />
 <img src="docs/screenshot-simple-edit.png" width="49%" alt="Giao diện dễ dùng với bảng chỉnh sửa" />
+</div>
+
+### Di chuyển và đổi kích thước ngay trên màn hình
+
+Mọi thứ chỉnh được trực tiếp trên khung hình, không cần thanh trượt:
+
+* **Bấm** vào lớp trên màn hình để chọn (khung cam, 8 nút nắm).
+* **Kéo khung** để di chuyển; cạnh tự bám vào mép và tâm khung.
+* **Kéo nút nắm** để đổi kích thước; giữ **Shift** khi kéo góc để giữ tỉ lệ ảnh/video.
+* **Bấm đúp** để phủ kín khung; **phím mũi tên** để dịch (giữ Shift dịch bước lớn hơn).
+* Nhãn phía trên khung hiện kích thước theo %, bảng thuộc tính cập nhật theo.
+
+Ảnh/video kéo vào sẽ ở 80% và tự canh giữa, nên đổi kích thước được ngay.
+
+### Kích thước & hình dạng khung chiếu
+
+Chip ở góc trên trái màn hình (`1920 × 1080`) là một nút: bấm vào để nhập **bất kỳ** kích thước nội
+dung — độ phân giải bộ xử lý LED như 512 × 256, màn dài 3000 × 600, ma trận 128 × 64 — và chọn cách
+ánh xạ ra đầu ra thật (vừa khung, đầy khung, kéo giãn, đúng điểm ảnh). Khung xem trước luôn tự phóng
+to cho vừa cửa sổ, nên nội dung nhỏ vẫn hiển thị lớn.
+
+<div align="center">
+<img src="docs/screenshot-resize.png" width="49%" alt="Đổi kích thước lớp trên màn hình" />
+<img src="docs/screenshot-screen-size.png" width="49%" alt="Kích thước khung chiếu tuỳ chỉnh" />
 </div>
 
 ### Giao diện hai màn hình
