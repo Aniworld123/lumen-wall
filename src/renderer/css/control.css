@@ -1125,6 +1125,24 @@ body[data-ui="simple"].editing .side-right { transform: none; }
   background: rgba(30, 15, 4, 0.18);
   z-index: 44;
 }
+/* Simple mode: the inspector is a side panel, not a modal. The workspace must
+   stay clickable underneath, otherwise you cannot hide or pick other layers
+   while one layer is being edited. */
+body[data-ui="simple"] .edit-backdrop { pointer-events: none; background: none; }
+body[data-ui="simple"] .inspector-close { display: grid; }
+.inspector-close {
+  display: none;
+  place-items: center;
+  width: 26px;
+  height: 26px;
+  border-radius: 8px;
+  border: 1px solid var(--orange-200);
+  background: var(--white);
+  color: var(--orange-700);
+  cursor: pointer;
+  margin-left: auto;
+}
+.inspector-close .ico { width: 13px; height: 13px; }
 
 /* --- full-window drop overlay --- */
 .drop-overlay {
@@ -1323,3 +1341,69 @@ body[data-ui="simple"] .mode-switch.on,
 .screen-meta b { font-size: 11.5px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .screen-meta span { font-size: 9.5px; color: var(--ink-300); }
 .screen-card select { width: 118px; height: 26px; font-size: 10.5px; }
+
+/* ---------------------------------------------------------------- layer strip */
+.layer-strip {
+  display: flex;
+  gap: 6px;
+  overflow-x: auto;
+  padding: 2px 2px 4px;
+  scrollbar-width: thin;
+}
+.layer-chip {
+  flex: 0 0 auto;
+  display: flex;
+  align-items: center;
+  gap: 2px;
+  padding: 3px 4px 3px 3px;
+  border-radius: 9px;
+  border: 1.5px solid var(--orange-200);
+  background: var(--white);
+  max-width: 210px;
+}
+.layer-chip.selected { border-color: var(--orange-500); box-shadow: 0 0 0 2px var(--orange-100); }
+.layer-chip.is-hidden { opacity: 0.55; border-style: dashed; }
+.layer-chip.is-locked { background: var(--orange-50); }
+.layer-chip.empty { border-style: dashed; color: var(--ink-300); font-size: 11px; padding: 8px 10px; }
+.layer-chip .chip-main {
+  display: flex;
+  align-items: center;
+  gap: 5px;
+  border: 0;
+  background: none;
+  padding: 2px 4px;
+  cursor: pointer;
+  color: var(--ink-900);
+  font: inherit;
+  min-width: 0;
+}
+.layer-chip .chip-main .ico { width: 13px; height: 13px; color: var(--orange-600); flex: none; }
+.layer-chip .chip-name {
+  font-size: 11.5px;
+  font-weight: 600;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  max-width: 118px;
+}
+.layer-chip.is-hidden .chip-name { text-decoration: line-through; }
+.layer-chip .chip-btn {
+  width: 22px;
+  height: 22px;
+  display: grid;
+  place-items: center;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: none;
+  color: var(--ink-500);
+  cursor: pointer;
+  padding: 0;
+  flex: none;
+}
+.layer-chip .chip-btn:hover { background: var(--orange-50); border-color: var(--orange-200); color: var(--orange-700); }
+.layer-chip.is-locked .chip-btn[data-chip-act="lock"] { color: var(--orange-700); background: var(--orange-100); }
+.layer-chip .chip-btn .ico { width: 13px; height: 13px; }
+
+/* Pro layer rows: a pinned layer reads as "fixed" */
+.layer-row.locked-layer { background: var(--orange-50); }
+.layer-row .l-actions button.on { color: var(--orange-700); background: var(--orange-100); border-radius: 6px; }

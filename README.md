@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-57%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-61%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -47,6 +47,7 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
+| **Layers that never trap you** | Every layer of the scene sits in one strip with an eye (hide) and a padlock (pin). Alt-click walks down the stack to reach a fully covered layer, and a pinned layer absorbs clicks instead of letting the layer behind it jump. |
 | **Built-in browser · YouTube on the LED** | Add a **Web / YouTube** layer, paste any YouTube link (`watch`, `shorts`, `live`, `youtu.be`, playlists) or any web page address — it plays full-frame on the LED, muted, looped and without YouTube controls or branding. |
 | **Two independent LED screens** | Each LED screen is a real, separate output with its own ON/OFF switch, size and scene: Output 1 can run the program while Output 2 shows a countdown, or each can run its own playlist. |
 | **Two-screen layout** | Switch the stage to a **PREVIEW \| PROGRAM** pair (or any two LED outputs) with one click — each pane has its own source selector and a swap button, exactly like a hardware switcher. |
@@ -309,6 +310,26 @@ Add a **Web / YouTube** layer from the quick bar (or the Pro layer menu) and pas
 <img src="docs/screenshot-web-screens.png" width="80%" alt="YouTube layer playing on the LED screen, with two independent LED screens below" />
 </div>
 
+### Overlapping layers: find, hide and pin them
+
+Layers stack, so the one you want to fix is often buried under another. Three things make that easy:
+
+* **The LAYERS strip** in the simple workspace lists every layer of the scene, top-most first.
+  Tap a chip to select and edit that layer, press the **eye** to hide it, press the **padlock** to
+  pin it in place.
+* **Alt + click on the screen** walks down the stack — click once to pick the top layer, again for
+  the one under it, and so on. The status line tells you which layer you landed on.
+* **Pinned layers absorb clicks.** A pinned background never slides when you aim for the logo on
+  top of it, and it never swallows the click so something behind it jumps instead: you get a
+  "Layer pinned" hint and nothing moves. Unpin it (or use the strip) to edit it again.
+
+The inspector is a side panel, not a modal window — while you are editing one layer you can still
+hide, pin and pick the others, or switch the scene underneath.
+
+<div align="center">
+<img src="docs/screenshot-layers.png" width="90%" alt="Layer strip with eye and padlock buttons under the screen" />
+</div>
+
 ### Two independent LED screens
 
 The **SCREENS** bar under the stage lists every LED output as a card:
@@ -507,6 +528,7 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
+| **Lớp không còn "bẫy" người dùng** | Mọi lớp của cảnh nằm trong một thanh: con mắt để ẩn, ổ khoá để ghim. Giữ Alt và bấm để chọn lớp bị che, lớp đã ghim thì chặn click để lớp bên dưới không nhảy theo. |
 | **Trình duyệt tích hợp · YouTube trên LED** | Thêm lớp **Web / YouTube**, dán link YouTube bất kỳ (`watch`, `shorts`, `live`, `youtu.be`, playlist) hoặc địa chỉ trang web — phát đầy khung trên LED, tắt tiếng, lặp vô hạn, không nút điều khiển, không logo. |
 | **Hai màn LED độc lập** | Mỗi màn LED là một đầu ra riêng: có công tắc ON/OFF, kích thước và cảnh riêng. Output 1 chạy chương trình trong khi Output 2 chiếu đếm ngược, hoặc mỗi màn chạy playlist của nó. |
 | **Giao diện hai màn hình** | Chuyển khung hình thành cặp **XEM TRƯỚC \| CHƯƠNG TRÌNH** (hoặc hai đầu ra LED bất kỳ) bằng một nút — mỗi bên có ô chọn nguồn riêng và nút đổi chỗ. |
@@ -708,6 +730,25 @@ Thêm lớp **Web / YouTube** từ thanh nút nhanh (hoặc menu lớp ở giao 
 
 <div align="center">
 <img src="docs/screenshot-web-screens.png" width="80%" alt="Lớp YouTube đang chiếu trên màn LED, bên dưới là hai màn LED độc lập" />
+</div>
+
+### Các lớp chồng nhau: tìm, ẩn và ghim
+
+Các lớp xếp chồng lên nhau nên lớp cần sửa thường bị lớp khác che mất. Ba cách xử lý:
+
+* **Thanh LỚP** trong giao diện Dễ dùng liệt kê mọi lớp của cảnh, lớp trên cùng đứng trước.
+  Bấm vào tên lớp để chọn và sửa, bấm **con mắt** để ẩn, bấm **ổ khoá** để ghim cố định.
+* **Giữ Alt và bấm lên màn hình** để đi xuống từng lớp — bấm một lần chọn lớp trên cùng, bấm tiếp
+  chọn lớp nằm dưới, cứ thế. Dòng trạng thái cho biết đang chọn lớp nào.
+* **Lớp đã ghim sẽ chặn click.** Lớp nền ghim cố định không bị trượt khi bạn nhắm vào logo nằm trên,
+  và cũng không "nhường" click cho lớp bên dưới: app báo "Lớp đã ghim" và không có gì di chuyển.
+  Bỏ ghim (hoặc dùng thanh LỚP) để sửa lại.
+
+Bảng thuộc tính là một panel bên phải, không phải cửa sổ chặn — đang sửa một lớp vẫn ẩn/ghim/chọn
+được các lớp khác, hoặc đổi cảnh bên dưới.
+
+<div align="center">
+<img src="docs/screenshot-layers.png" width="90%" alt="Thanh lớp với nút ẩn và ghim dưới màn hình" />
 </div>
 
 ### Hai màn LED độc lập

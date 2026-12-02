@@ -222,6 +222,14 @@ async function testControl() {
     /youtube\.com\/embed\//.test(window.LW.scenes.webUrl('https://www.youtube.com/watch?v=abc12345678')));
   check('web overlay host exists over the preview', !!doc.getElementById('webHost'));
 
+  // overlapping layers: strip, pin and alt-click
+  check('simple workspace lists every layer in a strip', !!doc.getElementById('layerStrip'));
+  check('layer rows can be pinned', /data-l-act="lock"/.test(doc.getElementById('layerList').innerHTML));
+  check('pin icons are in the sprite',
+    !!doc.getElementById('i-lock') && !!doc.getElementById('i-unlock'));
+  check('overlap hint text exists in both languages',
+    !!window.LW.dict.en.overlapHint && !!window.LW.dict.vi.overlapHint);
+
   // independent screens
   check('simple workspace lists the screens',
     doc.querySelectorAll('#screenRow .screen-card').length >= 1,

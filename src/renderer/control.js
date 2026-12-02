@@ -101,6 +101,7 @@
     bindMedia();
     bindSimpleWorkspace();
     bindScreenBar();
+    bindLayerStrip();
     bindStageEditing();
     bindScreenSize();
     applyUiMode();
@@ -688,9 +689,11 @@
     return r;
   }
 
-  function layerAt(px, py) {
+  // every layer under the pointer, top-most first
+  function layersAt(px, py) {
     const scene = currentScene();
-    if (!scene) return null;
+    if (!scene) return [];
+    const out = [];
     for (let i = scene.layers.length - 1; i >= 0; i -= 1) {
       const l = scene.layers[i];
       if (l.visible === false) continue;
@@ -698,9 +701,13 @@
       const y = l.y || 0;
       const w = l.w == null ? 1 : l.w;
       const h = l.h == null ? 1 : l.h;
-      if (px >= x && px <= x + w && py >= y && py <= y + h) return l;
+      if (px >= x && px <= x + w && py >= y && py <= y + h) out.push(l);
     }
-    return null;
+    return out;
+  }
+
+  function layerAt(px, py) {
+    return layersAt(px, py)[0] || null;
   }
 
   function syncWebPreview() {
@@ -826,6 +833,8 @@
     if (!canvas || !box) return;
 
     const startDrag = (mode, e, handle) => {
+      const guard = selectedLayer();
+      if (guard && guard.locked) { setStatus(t('layerLocked'), 'warn'); return; }
       const layer = selectedLayer();
       const rect = screenRect();
       if (!layer || !rect) return;
@@ -849,7 +858,30 @@
       if (!rect) return;
       const px = (e.clientX - rect.left) / rect.width;
       const py = (e.clientY - rect.top) / rect.height;
+      // Alt-click walks down the stack: the only reliable way to reach a layer
+      // that is completely covered by another one
+      if (e.altKey) {
+        const stack = layersAt(px, py);
+        if (stack.length) {
+          const at = stack.findIndex((l) => l.id === selectedLayerId);
+          const next = stack[(at + 1) % stack.length];
+          selectedLayerId = next.id;
+          renderLayers(); renderInspector(); updateSelectionBox();
+          setStatus(`${t('pickedLayer')}: ${next.name || t(TYPE_LABEL[next.type] || 'layers')}`, 'ok');
+          e.preventDefault();
+          return;
+        }
+      }
       const hit = layerAt(px, py);
+      // a pinned layer absorbs the click instead of passing it down, so nothing
+      // underneath it can be dragged by accident
+      if (hit && hit.locked) {
+        selectedLayerId = hit.id;
+        renderLayers(); renderInspector(); updateSelectionBox();
+        setStatus(t('layerLocked'), 'warn');
+        e.preventDefault();
+        return;
+      }
       if (!hit) {
         selectedLayerId = null;
         renderLayers();
@@ -1023,6 +1055,8 @@
 
   function setEditing(on) {
     document.body.classList.toggle('editing', !!on);
+    const inspClose = $('#inspectorClose');
+    if (inspClose) inspClose.addEventListener('click', () => setEditing(false));
     const back = $('#editBackdrop');
     if (back) back.hidden = !on;
   }
@@ -2355,6 +2389,7 @@
   function renderLayers() {
     const list = $('#layerList');
     setTimeout(updateSelectionBox, 0);
+    renderLayerStrip();
     const bar = $('#addLayerBar');
     if (bar && !bar.childElementCount) {
       bar.innerHTML = LW.scenes.LAYER_TYPES.map((type) => `
@@ -2369,7 +2404,7 @@
       return;
     }
     list.innerHTML = sc.layers.slice().reverse().map((l) => `
-      <div class="layer-row ${l.id === selectedLayerId ? 'selected' : ''} ${l.visible === false ? 'hidden-layer' : ''}" data-layer="${l.id}">
+      <div class="layer-row ${l.id === selectedLayerId ? 'selected' : ''} ${l.visible === false ? 'hidden-layer' : ''} ${l.locked ? 'locked-layer' : ''}" data-layer="${l.id}">
         <span class="l-type"><svg class="ico"><use href="#${TYPE_ICON[l.type] || 'i-solid'}"/></svg></span>
         <div class="l-meta" style="flex:1;min-width:0">
           <div class="l-name">${escapeHtml(l.name || t(TYPE_LABEL[l.type] || 'layers'))}</div>
@@ -2377,6 +2412,7 @@
         </div>
         <div class="l-actions">
           <button data-l-act="eye" title="${t('showHide')}"><svg class="ico"><use href="#${l.visible === false ? 'i-eye-off' : 'i-eye'}"/></svg></button>
+          <button data-l-act="lock" class="${l.locked ? 'on' : ''}" title="${t(l.locked ? 'unlock' : 'lock')}"><svg class="ico"><use href="#${l.locked ? 'i-lock' : 'i-unlock'}"/></svg></button>
           <button data-l-act="up" title="${t('moveUp')}"><svg class="ico"><use href="#i-up"/></svg></button>
           <button data-l-act="down" title="${t('moveDown')}"><svg class="ico"><use href="#i-down"/></svg></button>
           <button data-l-act="dup" title="${t('duplicate')}"><svg class="ico"><use href="#i-copy"/></svg></button>
@@ -2384,6 +2420,74 @@
         </div>
       </div>`).join('');
   }
+
+  // compact layer list for the simple workspace: every layer of the scene,
+  // top-most first, each with an eye (hide) and a padlock (pin in place)
+  function renderLayerStrip() {
+    const box = $('#layerStrip');
+    if (!box) return;
+    const sc = currentScene();
+    const layers = (sc && sc.layers) || [];
+    if (!layers.length) {
+      box.innerHTML = `<div class="layer-chip empty">${t('noLayers')}</div>`;
+      return;
+    }
+    box.innerHTML = layers.slice().reverse().map((l) => `
+      <div class="layer-chip ${l.id === selectedLayerId ? 'selected' : ''} ${l.visible === false ? 'is-hidden' : ''} ${l.locked ? 'is-locked' : ''}" data-chip="${l.id}">
+        <button class="chip-main" data-chip-act="pick" title="${escapeHtml(l.name || t(TYPE_LABEL[l.type] || 'layers'))}">
+          <svg class="ico"><use href="#${TYPE_ICON[l.type] || 'i-solid'}"/></svg>
+          <span class="chip-name">${escapeHtml(l.name || t(TYPE_LABEL[l.type] || 'layers'))}</span>
+        </button>
+        <button class="chip-btn" data-chip-act="eye" title="${t('showHide')}"><svg class="ico"><use href="#${l.visible === false ? 'i-eye-off' : 'i-eye'}"/></svg></button>
+        <button class="chip-btn" data-chip-act="lock" title="${t(l.locked ? 'unlock' : 'lock')}"><svg class="ico"><use href="#${l.locked ? 'i-lock' : 'i-unlock'}"/></svg></button>
+      </div>`).join('');
+  }
+
+  function bindLayerStrip() {
+    const box = $('#layerStrip');
+    if (!box || box.dataset.bound) return;
+    box.dataset.bound = '1';
+    box.addEventListener('click', (e) => {
+      const actEl = e.target.closest('[data-chip-act]');
+      const chip = e.target.closest('[data-chip]');
+      if (!chip) return;
+      const sc = currentScene();
+      const idx = sc.layers.findIndex((l) => l.id === chip.dataset.chip);
+      if (idx < 0) return;
+      const layer = sc.layers[idx];
+      const act = actEl ? actEl.dataset.chipAct : 'pick';
+      if (act === 'eye') {
+        layer.visible = layer.visible === false;
+        if (layer.visible === false && selectedLayerId === layer.id) selectedLayerId = null;
+      } else if (act === 'lock') {
+        layer.locked = !layer.locked;
+        if (layer.locked) setStatus(t('layerLocked'), 'ok');
+      } else {
+        selectedLayerId = layer.id;
+        setEditing(true);
+      }
+      persist();
+      renderLayers(); renderInspector(); syncPreview(false);
+    });
+  }
+
+  // small read/write hook for the automated checks and external tooling
+  window.LW.control = {
+    get state() { return state; },
+    scene: () => currentScene(),
+    layers: () => ((currentScene() || {}).layers || []),
+    select(id) {
+      selectedLayerId = id || null;
+      renderLayers(); renderInspector(); updateSelectionBox();
+    },
+    setVisible(id, on) {
+      const l = ((currentScene() || {}).layers || []).find((x) => x.id === id);
+      if (!l) return null;
+      l.visible = !!on;
+      persist(); renderLayers(); renderInspector(); syncPreview(false);
+      return l;
+    }
+  };
 
   function addLayerOfType(type) {
     const layer = LW.scenes.createLayer(type);
@@ -2416,6 +2520,10 @@
       const act = actEl ? actEl.dataset.lAct : null;
       if (!act) { renderLayers(); renderInspector(); return; }
       if (act === 'eye') sc.layers[idx].visible = sc.layers[idx].visible === false;
+      if (act === 'lock') {
+        sc.layers[idx].locked = !sc.layers[idx].locked;
+        if (sc.layers[idx].locked) setStatus(t('layerLocked'), 'ok');
+      }
       if (act === 'up' && idx < sc.layers.length - 1) {
         const [l] = sc.layers.splice(idx, 1);
         sc.layers.splice(idx + 1, 0, l);
