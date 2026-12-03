@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-63%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-70%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -47,6 +47,8 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
+| **Graphics templates** | Seven ready-made layouts — lower third, scoreboard, news ticker, notice, welcome banner, price board, two columns. Tap one and it becomes a normal, fully editable scene (or an overlay channel). |
+| **Audio mixer** | A mixer strip for every video and web layer: volume, mute and a live level meter for videos; YouTube layers can be unmuted (the embed switches to `mute=0`) while keeping the LED picture full-frame. |
 | **Overlay channels** | Four overlay channels ride on top of the program: point a channel at any scene (logo, scoreboard, ticker, an emergency notice) and switch it on — it fades in over whatever is live, independent of the program transition. Screens pinned to their own scene stay clean. |
 | **Layers that never trap you** | Every layer of the scene sits in one strip with an eye (hide) and a padlock (pin). Alt-click walks down the stack to reach a fully covered layer, and a pinned layer absorbs clicks instead of letting the layer behind it jump. |
 | **Built-in browser · YouTube on the LED** | Add a **Web / YouTube** layer, paste any YouTube link (`watch`, `shorts`, `live`, `youtu.be`, playlists) or any web page address — it plays full-frame on the LED, muted, looped and without YouTube controls or branding. |
@@ -331,6 +333,38 @@ hide, pin and pick the others, or switch the scene underneath.
 <img src="docs/screenshot-layers.png" width="90%" alt="Layer strip with eye and padlock buttons under the screen" />
 </div>
 
+### Graphics templates
+
+The **TEMPLATES** strip is the fastest way to get something on the wall that looks designed:
+
+| Template | What you get |
+|---|---|
+| **Lower third** | Orange bar with a name and a job title, slides in from the left. |
+| **Scoreboard** | Two team panels and a big score with a match clock. |
+| **News ticker** | Bottom band with an orange label and endlessly scrolling text. |
+| **Notice** | Centred card for announcements — change the two lines of text. |
+| **Welcome banner** | Big glowing title, subtitle and live clock for conferences. |
+| **Price board** | Header plus three price rows, right-aligned values. |
+| **Two columns** | Split frame — today on the left, tomorrow on the right. |
+
+A template is copied as a **new scene** made of ordinary layers (text, solid, gradient, clock), so you
+can drag it, retype the words, change the colours, or point an **overlay channel** at it and keep it on
+top of everything.
+
+### Audio mixer
+
+The **AUDIO** strip lists every layer of the current scene that can make sound:
+
+* **Volume** — a slider per layer (0–100 %), applied to the video element live.
+* **Mute** — the speaker button. Video layers start muted, so nothing surprises you on air.
+* **Level meter** — a live VU bar for video files, measured with the Web Audio API.
+* **Web / YouTube layers** — the mute button rewrites the embed URL (`mute=1` ↔ `mute=0`); audio inside
+  the page is controlled by the page itself, and a short note says so.
+
+<div align="center">
+<img src="docs/screenshot-templates-mixer.png" width="90%" alt="Templates strip and audio mixer in the simple workspace" />
+</div>
+
 ### Overlay channels (logo, scoreboard, ticker on top of everything)
 
 A layer belongs to one scene. An **overlay channel** does not: it puts a whole scene **on top of the
@@ -554,6 +588,8 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
+| **Mẫu đồ hoạ** | Bảy bố cục dựng sẵn — thanh tên dưới, bảng điểm, chữ chạy, thông báo, banner chào mừng, bảng giá, hai cột. Bấm một mẫu là thành cảnh bình thường, sửa được toàn bộ (hoặc dùng làm kênh lớp phủ). |
+| **Mixer âm thanh** | Thanh mixer cho từng lớp video và web: âm lượng, tắt tiếng, đồng hồ đo mức cho video; lớp YouTube có thể bật tiếng (link nhúng chuyển sang `mute=0`) mà hình vẫn đầy khung LED. |
 | **Kênh lớp phủ** | Bốn kênh phủ nằm trên chương trình: gán mỗi kênh một cảnh (logo, bảng điểm, chữ chạy, thông báo khẩn) rồi bật — lớp phủ phai vào trên nội dung đang lên sóng, độc lập với chuyển cảnh. Màn đã ghim cảnh riêng vẫn sạch. |
 | **Lớp không còn "bẫy" người dùng** | Mọi lớp của cảnh nằm trong một thanh: con mắt để ẩn, ổ khoá để ghim. Giữ Alt và bấm để chọn lớp bị che, lớp đã ghim thì chặn click để lớp bên dưới không nhảy theo. |
 | **Trình duyệt tích hợp · YouTube trên LED** | Thêm lớp **Web / YouTube**, dán link YouTube bất kỳ (`watch`, `shorts`, `live`, `youtu.be`, playlist) hoặc địa chỉ trang web — phát đầy khung trên LED, tắt tiếng, lặp vô hạn, không nút điều khiển, không logo. |
@@ -776,6 +812,37 @@ Bảng thuộc tính là một panel bên phải, không phải cửa sổ chặ
 
 <div align="center">
 <img src="docs/screenshot-layers.png" width="90%" alt="Thanh lớp với nút ẩn và ghim dưới màn hình" />
+</div>
+
+### Mẫu đồ hoạ
+
+Thanh **MẪU ĐỒ HOẠ** là cách nhanh nhất để có nội dung trông "có thiết kế" trên màn:
+
+| Mẫu | Bạn nhận được |
+|---|---|
+| **Thanh tên dưới** | Thanh màu cam + tên + chức danh, trượt vào từ trái. |
+| **Bảng điểm** | Hai khối tên đội, tỉ số lớn và đồng hồ trận đấu. |
+| **Chữ chạy** | Băng dưới đáy có nhãn cam và dòng chữ chạy liên tục. |
+| **Thông báo** | Khung giữa màn cho thông báo — chỉ cần sửa hai dòng chữ. |
+| **Banner chào mừng** | Tiêu đề lớn phát sáng, dòng phụ và đồng hồ thời gian thực. |
+| **Bảng giá** | Dòng tiêu đề + ba dòng giá, số căn phải. |
+| **Hai cột** | Chia đôi khung — hôm nay bên trái, ngày mai bên phải. |
+
+Mẫu được nhân bản thành **cảnh mới** gồm toàn lớp bình thường (chữ, màu, gradient, đồng hồ), nên bạn
+kéo được, sửa chữ, đổi màu, hoặc gán vào **kênh lớp phủ** để nó nằm trên mọi cảnh khác.
+
+### Mixer âm thanh
+
+Thanh **ÂM THANH** liệt kê mọi lớp trong cảnh hiện tại có thể phát tiếng:
+
+* **Âm lượng** — thanh trượt từng lớp (0–100 %), áp dụng trực tiếp lên video.
+* **Tắt tiếng** — nút loa. Lớp video mặc định tắt tiếng để không gây bất ngờ khi lên sóng.
+* **Đồng hồ đo** — thanh VU chạy theo âm thanh thật của video (Web Audio API).
+* **Lớp Web / YouTube** — nút tắt tiếng đổi link nhúng (`mute=1` ↔ `mute=0`); tiếng bên trong trang do
+  trang tự quản lý, app có ghi chú ngay dưới.
+
+<div align="center">
+<img src="docs/screenshot-templates-mixer.png" width="90%" alt="Thanh mẫu đồ hoạ và mixer âm thanh trong giao diện Dễ dùng" />
 </div>
 
 ### Kênh lớp phủ (logo, bảng điểm, chữ chạy nằm trên tất cả)

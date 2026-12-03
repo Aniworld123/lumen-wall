@@ -33,6 +33,8 @@
     <symbol id="i-pattern" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></symbol>
     <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
+    <symbol id="i-volume-off" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M16 9.5l4.5 5M20.5 9.5l-4.5 5"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10.5" rx="2.4"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
     <symbol id="i-unlock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10.5" rx="2.4"/><path d="M8 10.5V7.5a4 4 0 0 1 7.6-1.7"/></symbol>
     <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5zM3 13l9 5 9-5M3 17l9 5 9-5"/></symbol>
@@ -326,6 +328,14 @@
           <div class="overlay-row" id="overlayRow"></div>
         </div>
 
+        <div class="strip-block preset-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-star" /></svg><span data-i18n="templates">Templates</span></h2>
+            <span class="strip-hint" data-i18n="templatesHint">Ready-made graphics — tap one to add it as a new scene</span>
+          </div>
+          <div class="preset-row" id="presetRow"></div>
+        </div>
+
         <div class="strip-block layer-block">
           <div class="strip-head">
             <h2><svg class="ico"><use href="#i-layers" /></svg><span data-i18n="layers">Layers</span></h2>
@@ -350,6 +360,14 @@
             <span class="strip-hint" data-i18n="dragToScreen">Drag a photo or video onto the screen</span>
           </div>
           <div class="media-strip" id="mediaStrip"></div>
+        </div>
+
+        <div class="strip-block mixer-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-volume" /></svg><span data-i18n="audioMixer">Audio</span></h2>
+            <span class="strip-hint" data-i18n="mixerHint">Volume and mute for every video or web layer</span>
+          </div>
+          <div class="mixer-row" id="mixerRow"></div>
         </div>
       </div>
 
@@ -401,6 +419,7 @@
   <script src="js/i18n.js"></script>
   <script src="js/compositor.js"></script>
   <script src="js/scenes.js"></script>
+  <script src="js/presets.js"></script>
   <script src="control.js"></script>
 </body>
 </html>

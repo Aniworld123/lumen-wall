@@ -438,6 +438,11 @@
         videoCache.set(l.src, v);
         return;
       }
+      // the mixer owns the audio of every video layer
+      const vol = l.volume == null ? 1 : Math.max(0, Math.min(1, Number(l.volume)));
+      if (v.volume !== vol) v.volume = vol;
+      const wantMuted = l.muted !== false;
+      if (v.muted !== wantMuted) v.muted = wantMuted;
       if (v.paused) v.play().catch(() => {});
       if (v.readyState < 2) return;
       if (l.keyMode && l.keyMode !== 'none') keyedDraw(ctx, v, box, l.fit || 'cover', l);
@@ -1011,6 +1016,11 @@
   }
 
   LW.Compositor = Compositor;
+
+  /** The <video> element a video layer is playing from (used by the mixer). */
+  LW.getVideoElement = function (src) {
+    return src ? videoCache.get(src) || null : null;
+  };
   LW.painters = painters;
 
   /**
@@ -1071,7 +1081,9 @@
       list.forEach((layer) => {
         seen.add(layer.id);
         const frame = this._frame(layer.id);
-        const src = (LW.scenes && LW.scenes.webUrl) ? LW.scenes.webUrl(layer.url) : layer.url || '';
+        const src = (LW.scenes && LW.scenes.webUrl)
+          ? LW.scenes.webUrl(layer.url, { mute: layer.muted !== false })
+          : layer.url || '';
         if (frame.dataset.src !== src) {
           frame.dataset.src = src;
           frame.src = src;

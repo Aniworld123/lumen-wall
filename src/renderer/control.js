@@ -105,6 +105,10 @@
     bindLayerStrip();
     bindOverlayBar();
     renderOverlayBar();
+    bindPresets();
+    renderPresets();
+    bindMixer();
+    renderMixer();
     bindStageEditing();
     bindScreenSize();
     applyUiMode();
@@ -2460,6 +2464,7 @@
     const list = $('#layerList');
     setTimeout(updateSelectionBox, 0);
     renderLayerStrip();
+    setTimeout(renderMixer, 0);
     const bar = $('#addLayerBar');
     if (bar && !bar.childElementCount) {
       bar.innerHTML = LW.scenes.LAYER_TYPES.map((type) => `
@@ -2558,6 +2563,153 @@
       return l;
     }
   };
+
+  /* ------------------------------------------------------------- templates */
+  function renderPresets() {
+    const row = $('#presetRow');
+    if (!row || !LW.presets) return;
+    row.innerHTML = LW.presets.list.map((p) => `
+      <button class="preset-card" data-preset="${p.id}" title="${t(p.title)}">
+        <span class="preset-thumb" style="background:${p.accent}">
+          <svg class="ico"><use href="#${p.icon}"/></svg>
+        </span>
+        <span class="preset-name">${t(p.title)}</span>
+      </button>`).join('');
+  }
+
+  function bindPresets() {
+    const row = $('#presetRow');
+    if (!row || row.dataset.bound) return;
+    row.dataset.bound = '1';
+    row.addEventListener('click', (e) => {
+      const card = e.target.closest('[data-preset]');
+      if (!card) return;
+      const scene = LW.presets && LW.presets.build(card.dataset.preset);
+      if (!scene) return;
+      const preset = LW.presets.list.find((p) => p.id === card.dataset.preset);
+      scene.name = t(preset.title);
+      scene.layers.forEach((l) => { l.id = uid('layer'); });
+      state.scenes.push(scene);
+      state.programSceneId = scene.id;
+      selectedLayerId = null;
+      persist(); renderScenes(); renderSceneStrip(); renderLayers(); renderInspector(); syncPreview(true);
+      renderOverlayBar();
+      setStatus(`${t('templateAdded')}: ${scene.name}`, 'ok');
+    });
+  }
+
+  /* ------------------------------------------------------------ audio mixer */
+  let audioCtx = null;
+  const meters = new Map(); // src -> { analyser, data, level }
+
+  function meterFor(src) {
+    const video = LW.getVideoElement ? LW.getVideoElement(src) : null;
+    if (!video) return null;
+    if (meters.has(src)) return meters.get(src);
+    try {
+      const Ctx = window.AudioContext || window.webkitAudioContext;
+      if (!Ctx) return null;
+      audioCtx = audioCtx || new Ctx();
+      const source = audioCtx.createMediaElementSource(video);
+      const analyser = audioCtx.createAnalyser();
+      analyser.fftSize = 256;
+      source.connect(analyser);
+      analyser.connect(audioCtx.destination);
+      const entry = { analyser, data: new Uint8Array(analyser.fftSize), level: 0 };
+      meters.set(src, entry);
+      return entry;
+    } catch (err) {
+      return null;
+    }
+  }
+
+  /** Layers of the current scene that can make sound. */
+  function audibleLayers() {
+    const sc = currentScene();
+    if (!sc) return [];
+    return (sc.layers || []).filter((l) => {
+      if (l.type === 'video') return !!l.src;
+      if (l.type === 'web') return !!l.url;
+      return false;
+    });
+  }
+
+  function renderMixer() {
+    const row = $('#mixerRow');
+    if (!row) return;
+    const layers = audibleLayers();
+    if (!layers.length) {
+      row.innerHTML = `<div class="mixer-empty">${t('mixerEmpty')}</div>`;
+      return;
+    }
+    row.innerHTML = layers.map((l) => {
+      const muted = l.muted !== false;
+      const vol = Math.round((l.volume == null ? 1 : Number(l.volume)) * 100);
+      const isWeb = l.type === 'web';
+      return `
+      <div class="mix-row ${muted ? 'muted' : ''}" data-mix="${l.id}">
+        <div class="mix-head">
+          <svg class="ico"><use href="#${isWeb ? 'i-globe' : 'i-video'}"/></svg>
+          <span class="mix-name">${escapeHtml(l.name || t(TYPE_LABEL[l.type] || 'layers'))}</span>
+          <button class="mix-mute" data-mix-act="mute" title="${t('mute')}">
+            <svg class="ico"><use href="#${muted ? 'i-volume-off' : 'i-volume'}"/></svg>
+          </button>
+        </div>
+        <div class="mix-body">
+          <input type="range" min="0" max="100" step="1" value="${vol}" data-mix-act="volume" />
+          <span class="mix-val">${vol}%</span>
+        </div>
+        ${isWeb
+          ? `<div class="mix-note">${t('webAudioNote')}</div>`
+          : `<div class="mix-meter" data-meter="${escapeHtml(l.src)}"><i></i></div>`}
+      </div>`;
+    }).join('');
+  }
+
+  function bindMixer() {
+    const row = $('#mixerRow');
+    if (!row || row.dataset.bound) return;
+    row.dataset.bound = '1';
+    row.addEventListener('input', (e) => {
+      const el = e.target.closest('[data-mix-act="volume"]');
+      if (!el) return;
+      const id = el.closest('[data-mix]').dataset.mix;
+      const layer = ((currentScene() || {}).layers || []).find((l) => l.id === id);
+      if (!layer) return;
+      layer.volume = Number(el.value) / 100;
+      if (layer.volume > 0 && layer.muted !== false) layer.muted = false;
+      const val = el.parentElement.querySelector('.mix-val');
+      if (val) val.textContent = `${el.value}%`;
+      const card = el.closest('.mix-row');
+      if (card) card.classList.remove('muted');
+      persist(); syncPreview(false); syncWebPreview();
+    });
+    row.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-mix-act="mute"]');
+      if (!btn) return;
+      const id = btn.closest('[data-mix]').dataset.mix;
+      const layer = ((currentScene() || {}).layers || []).find((l) => l.id === id);
+      if (!layer) return;
+      layer.muted = layer.muted === false;
+      persist(); renderMixer(); syncPreview(false); syncWebPreview();
+    });
+
+    // refresh the meters a few times per second
+    setInterval(() => {
+      row.querySelectorAll('[data-meter]').forEach((bar) => {
+        const entry = meterFor(bar.dataset.meter);
+        const fill = bar.firstElementChild;
+        if (!entry || !fill) return;
+        entry.analyser.getByteTimeDomainData(entry.data);
+        let peak = 0;
+        for (let i = 0; i < entry.data.length; i += 1) {
+          peak = Math.max(peak, Math.abs(entry.data[i] - 128) / 128);
+        }
+        entry.level = entry.level * 0.7 + peak * 0.3;
+        fill.style.width = `${Math.min(100, Math.round(entry.level * 140))}%`;
+      });
+    }, 150);
+  }
 
   function addLayerOfType(type) {
     const layer = LW.scenes.createLayer(type);

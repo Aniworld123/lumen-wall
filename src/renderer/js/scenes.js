@@ -66,7 +66,7 @@
       h: 0.28
     }),
     image: () => baseLayer('image', { name: 'Image', src: '', fit: 'contain' }),
-    video: () => baseLayer('video', { name: 'Video', src: '', fit: 'cover', loop: true, muted: true }),
+    video: () => baseLayer('video', { name: 'Video', src: '', fit: 'cover', loop: true, muted: true, volume: 1 }),
     camera: () => baseLayer('camera', {
       name: 'Camera',
       source: 'device',
@@ -78,7 +78,9 @@
     web: () => baseLayer('web', {
       name: 'Web / YouTube',
       url: 'https://www.youtube.com/watch?v=aqz-KE-bpKQ',
-      fit: 'cover'
+      fit: 'cover',
+      muted: true,
+      volume: 0.8
     }),
     clock: () => baseLayer('clock', {
       name: 'Clock',
@@ -128,7 +130,9 @@
   };
 
   /** Turn a pasted link into something that can be embedded in a frame. */
-  function webUrl(input) {
+  function webUrl(input, opts) {
+    const mute = !(opts && opts.mute === false);
+    const muteArg = mute ? 'mute=1' : 'mute=0';
     const raw = String(input || '').trim();
     if (!raw) return '';
     const yt = raw.match(/(?:youtube\.com\/(?:watch\?(?:.*&)?v=|embed\/|shorts\/|live\/)|youtu\.be\/)([A-Za-z0-9_-]{6,})/i);
@@ -137,7 +141,7 @@
       const id = yt[1];
       const params = [
         'autoplay=1',
-        'mute=1',
+        muteArg,
         'controls=0',
         'modestbranding=1',
         'rel=0',
@@ -148,7 +152,7 @@
       return `https://www.youtube.com/embed/${id}?${params.join('&')}`;
     }
     if (listMatch && /youtube\.com/i.test(raw)) {
-      return `https://www.youtube.com/embed/videoseries?list=${listMatch[1]}&autoplay=1&mute=1&controls=0&loop=1`;
+      return `https://www.youtube.com/embed/videoseries?list=${listMatch[1]}&autoplay=1&${muteArg}&controls=0&loop=1`;
     }
     if (!/^https?:\/\//i.test(raw)) return `https://${raw}`;
     return raw;
@@ -415,7 +419,9 @@
       F.select('fit', 'fit', [
         { value: 'cover', label: 'fill' },
         { value: 'contain', label: 'fit' }
-      ])
+      ]),
+      F.check('muted', 'mute'),
+      F.range('volume', 'volume', 0, 1, 0.01, '%')
     ],
     pattern: [
       F.select('kind', 'patternKind', [
@@ -457,7 +463,8 @@
         { value: 'stretch', label: 'stretch' }
       ]),
       F.check('loop', 'loop'),
-      F.check('muted', 'muted')
+      F.check('muted', 'muted'),
+      F.range('volume', 'volume', 0, 1, 0.01, '%')
     ]
   };
 

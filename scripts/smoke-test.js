@@ -103,6 +103,7 @@ async function testControl() {
   evalFile(window, 'js/i18n.js');
   evalFile(window, 'js/compositor.js');
   evalFile(window, 'js/scenes.js');
+  evalFile(window, 'js/presets.js');
   try {
     evalFile(window, 'control.js');
   } catch (err) {
@@ -221,6 +222,26 @@ async function testControl() {
   check('web url helper turns watch links into embeds',
     /youtube\.com\/embed\//.test(window.LW.scenes.webUrl('https://www.youtube.com/watch?v=abc12345678')));
   check('web overlay host exists over the preview', !!doc.getElementById('webHost'));
+
+  // templates + audio mixer
+  check('templates module ships ready-made graphics',
+    !!(window.LW.presets && window.LW.presets.list.length >= 6),
+    `${(window.LW.presets && window.LW.presets.list.length) || 0} templates`);
+  const builtPreset = window.LW.presets.build('lowerThird');
+  check('a template builds a real editable scene',
+    !!(builtPreset && builtPreset.layers.length >= 3 && builtPreset.layers.every((l) => l.type)),
+    builtPreset ? `${builtPreset.layers.length} layers` : 'none');
+  check('template strip is rendered in the simple workspace',
+    doc.querySelectorAll('#presetRow .preset-card').length === window.LW.presets.list.length,
+    `${doc.querySelectorAll('#presetRow .preset-card').length} cards`);
+  check('audio mixer strip exists', !!doc.getElementById('mixerRow'));
+  check('video layers expose volume and mute',
+    window.LW.schemas.video.some((f) => f.key === 'volume') &&
+    window.LW.schemas.video.some((f) => f.key === 'muted'));
+  check('web layers can be unmuted in the embed url',
+    /mute=0/.test(window.LW.scenes.webUrl('https://youtu.be/abc12345678', { mute: false })));
+  const outputHtml = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'output.html'), 'utf8');
+  check('output window loads the embed-url helper', /js\/scenes\.js/.test(outputHtml));
 
   // overlay channels
   check('simple workspace exposes overlay channels',
