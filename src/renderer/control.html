@@ -33,6 +33,9 @@
     <symbol id="i-pattern" viewBox="0 0 24 24"><path d="M3 3h18v18H3zM3 9h18M3 15h18M9 3v18M15 3v18"/></symbol>
     <symbol id="i-gear" viewBox="0 0 24 24"><circle cx="12" cy="12" r="3.2"/><path d="M12 2v3M12 19v3M2 12h3M19 12h3M4.9 4.9l2.1 2.1M17 17l2.1 2.1M19.1 4.9L17 7M7 17l-2.1 2.1"/></symbol>
     <symbol id="i-monitor" viewBox="0 0 24 24"><rect x="2" y="4" width="20" height="13" rx="2"/><path d="M8 21h8M12 17v4"/></symbol>
+    <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 0 12h-1"/></symbol>
+    <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12h-9a6 6 0 0 0 0 12h1"/></symbol>
+    <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
     <symbol id="i-volume-off" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M16 9.5l4.5 5M20.5 9.5l-4.5 5"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10.5" rx="2.4"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
@@ -89,6 +92,12 @@
       <button class="lang-switch" id="langSwitch" title="English / Tiếng Việt">
         <svg class="ico"><use href="#i-globe" /></svg>
         <span id="langLabel">EN</span>
+      </button>
+      <button class="btn ghost icon-only" id="btnUndo" data-i18n-title="undo" disabled>
+        <svg class="ico"><use href="#i-undo" /></svg>
+      </button>
+      <button class="btn ghost icon-only" id="btnRedo" data-i18n-title="redo" disabled>
+        <svg class="ico"><use href="#i-redo" /></svg>
       </button>
       <button class="btn ghost" id="btnFreeze" data-i18n-title="freeze">
         <svg class="ico"><use href="#i-freeze" /></svg>
@@ -388,6 +397,23 @@
             <span class="strip-hint" data-i18n="dragToScreen">Drag a photo or video onto the screen</span>
           </div>
           <div class="media-strip" id="mediaStrip"></div>
+        </div>
+
+        <div class="strip-block schedule-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-calendar" /></svg><span data-i18n="recordSchedule">Scheduled recording</span></h2>
+            <span class="strip-hint" data-i18n="recordScheduleHint">Start and stop the recording on its own, every day</span>
+          </div>
+          <div class="schedule-row">
+            <button class="screen-power" id="scheduleToggle">OFF</button>
+            <label class="sched-field"><span data-i18n="startAt">Start</span>
+              <input type="time" id="scheduleStart" value="20:00" />
+            </label>
+            <label class="sched-field"><span data-i18n="minutes">Minutes</span>
+              <input type="number" id="scheduleMinutes" min="1" max="600" value="30" />
+            </label>
+            <span class="sched-status" id="scheduleStatus"></span>
+          </div>
         </div>
 
         <div class="strip-block mixer-block">

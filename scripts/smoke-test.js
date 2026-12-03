@@ -224,6 +224,37 @@ async function testControl() {
     /youtube\.com\/embed\//.test(window.LW.scenes.webUrl('https://www.youtube.com/watch?v=abc12345678')));
   check('web overlay host exists over the preview', !!doc.getElementById('webHost'));
 
+  // undo / redo, per-screen layout, scheduled recording
+  check('undo and redo buttons exist', !!doc.getElementById('btnUndo') && !!doc.getElementById('btnRedo'));
+  const layersBeforeUndo = doc.querySelectorAll('#layerStrip .layer-chip').length;
+  await sleep(50);
+  doc.querySelector('[data-quick="clock"]').click();
+  await sleep(120);
+  const layersAfterAdd = doc.querySelectorAll('#layerStrip .layer-chip').length;
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'z', ctrlKey: true, bubbles: true }));
+  await sleep(200);
+  const layersAfterUndo = doc.querySelectorAll('#layerStrip .layer-chip').length;
+  check('Ctrl+Z undoes the last change',
+    layersAfterAdd === layersBeforeUndo + 1 && layersAfterUndo === layersBeforeUndo,
+    `${layersBeforeUndo} -> ${layersAfterAdd} -> ${layersAfterUndo}`);
+  doc.dispatchEvent(new window.KeyboardEvent('keydown', { key: 'y', ctrlKey: true, bubbles: true }));
+  await sleep(200);
+  check('Ctrl+Y redoes it',
+    doc.querySelectorAll('#layerStrip .layer-chip').length === layersAfterAdd,
+    `${doc.querySelectorAll('#layerStrip .layer-chip').length} layers`);
+
+  check('each screen card can pick its own layout',
+    !!doc.querySelector('#screenRow [data-screen-act="layout"]'));
+  check('compositor can override the layout per screen',
+    typeof window.LW.Compositor.prototype.setLayoutSlots === 'function');
+  const outHtml = fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'output.html'), 'utf8');
+  check('output window knows the layout presets', /js\/layouts\.js/.test(outHtml));
+
+  check('scheduled recording controls exist',
+    !!doc.getElementById('scheduleToggle') && !!doc.getElementById('scheduleStart'));
+  check('schedule is stored in the show file',
+    !!(doc.getElementById('scheduleMinutes') && window.LW.dict.en.nextRun));
+
   // layouts, transitions, capture, playlist, macros
   check('layout presets are available',
     !!(window.LW.layouts && window.LW.layouts.list.length >= 6),

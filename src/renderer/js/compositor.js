@@ -781,6 +781,7 @@
       this._transition = null;
       this.overlays = []; // global overlay channels drawn above the program scene
       this.stingerScene = null; // scene used as a stinger transition
+      this.layoutSlots = null;  // per-screen layout override for picture layers
       this._lastTs = 0;
       this.fps = 0;
       this._frames = 0;
@@ -840,6 +841,14 @@
         }));
     }
 
+    /**
+     * Per-screen layout: [{slots}] applied to picture layers of this output only,
+     * so two LED screens can compose the same scene differently.
+     */
+    setLayoutSlots(slots) {
+      this.layoutSlots = (slots && slots.length) ? slots : null;
+    }
+
     /** Scene played over the cut when the transition type is 'stinger'. */
     setStinger(scene) {
       this.stingerScene = scene || null;
@@ -877,11 +886,13 @@
       }
     }
 
-    _drawSceneLayers(ctx, now, W, H, sceneArg, alphaMul) {
+    _drawSceneLayers(ctx, now, W, H, sceneArg, alphaMul, useLayout) {
       const scene = sceneArg || this.scene;
       if (!scene || this.options.blackout) return;
       const mul = alphaMul == null ? 1 : alphaMul;
       const layers = (scene.layers || []).filter((l) => l.visible !== false);
+      const slots = (useLayout === false) ? null : this.layoutSlots;
+      let mediaIndex = -1;
       for (const layer of layers) {
         const painter = painters[layer.type];
         if (!painter) continue;
@@ -902,7 +913,15 @@
           });
         }
 
-        const box = layerBox(layer, W, H);
+        let geometry = layer;
+        if (slots && ['image', 'video', 'camera', 'web'].indexOf(layer.type) >= 0) {
+          mediaIndex += 1;
+          const slot = slots[mediaIndex];
+          if (slot) {
+            geometry = Object.assign({}, layer, { x: slot[0], y: slot[1], w: slot[2], h: slot[3], rotation: 0 });
+          }
+        }
+        const box = layerBox(geometry, W, H);
         ctx.save();
         ctx.globalAlpha = clamp((layer.opacity == null ? 1 : layer.opacity) * fx.alpha * mul, 0, 1);
 
@@ -1015,7 +1034,7 @@
         }
         const cover = p < 0.5 ? p * 2 : 1 - (p - 0.5) * 2;
         if (this.stingerScene) {
-          this._drawSceneLayers(ctx, ts, W, H, this.stingerScene, easeInOut(cover));
+          this._drawSceneLayers(ctx, ts, W, H, this.stingerScene, easeInOut(cover), false);
         } else {
           // no stinger scene chosen: behave like a dip so TAKE never looks broken
           ctx.globalAlpha = 1;
@@ -1058,7 +1077,7 @@
           if (ov.alpha < ov.target) ov.alpha = Math.min(ov.target, ov.alpha + step);
           else if (ov.alpha > ov.target) ov.alpha = Math.max(ov.target, ov.alpha - step);
           if (ov.alpha <= 0.001) continue;
-          this._drawSceneLayers(ctx, now, W, H, ov.scene, ov.alpha);
+          this._drawSceneLayers(ctx, now, W, H, ov.scene, ov.alpha, false);
         }
       }
       this._lastTs = ts;

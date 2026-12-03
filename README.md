@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-80%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-88%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -47,6 +47,9 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
+| **Undo / redo** | Every change to the show can be stepped back with `Ctrl+Z` / `Ctrl+Shift+Z` (or the arrows in the header) — 60 steps of history, so a mis-click on air is never final. |
+| **Per-screen layouts** | Each LED screen can compose the same scene with its own layout preset (PiP on the side screen, full frame on the main wall) without touching the other one. |
+| **Scheduled recording** | Pick a start time and a length once; the recording starts and stops by itself every day. |
 | **Layout presets** | Six one-tap compositions for the picture layers: full frame, **PiP**, split, top/bottom, three columns, main + strip. The layers stay ordinary layers afterwards. |
 | **More transitions, four favourites** | Cut, fade, dip, wipe, slide, **zoom** and a scene-based **stinger**; four favourite buttons sit in the simple workspace and take the queued scene with the transition you picked. |
 | **Screen capture** | A camera layer can capture a whole screen or a single window (Electron desktop capture) — put a laptop's presentation on the wall without extra hardware. |
@@ -338,6 +341,32 @@ hide, pin and pick the others, or switch the scene underneath.
 <img src="docs/screenshot-layers.png" width="90%" alt="Layer strip with eye and padlock buttons under the screen" />
 </div>
 
+### Undo / redo, per-screen layouts and scheduled recording
+
+**Undo / redo** — `Ctrl+Z` steps back, `Ctrl+Shift+Z` (or `Ctrl+Y`) steps forward, and the two arrows in
+the header do the same with the mouse. Sixty steps are kept, so deleting a layer, dragging something
+off-position or applying the wrong layout during a show is always recoverable.
+
+**Per-screen layouts** — every screen card has a layout picker next to its scene selector. Leave it on
+*Scene layout* to follow the scene, or pick a preset to compose that output differently: the main wall
+full frame and the side screen showing the same pictures as a PiP, for example. The override lives on
+the screen, so switching scenes does not lose it.
+
+> **Note:** The layout override applies to that screen's *output window*, not to the control preview.
+
+### Scheduled recording
+
+The **Scheduled recording** strip starts and stops the recording by itself:
+
+* **ON / OFF** arms the schedule; **Start** is the time of day, **Minutes** the length.
+* One run per day; the next run time is shown next to the controls.
+* Scheduled runs are marked in the status line so you know why recording started.
+
+<div align="center">
+<img src="docs/screenshot-schedule-undo.png" width="90%" alt="Scheduled recording strip and undo/redo buttons" />
+<img src="docs/screenshot-screen-layout.png" width="90%" alt="One screen composing the scene as a PiP while the scene itself is split" />
+</div>
+
 ### Layouts, transitions, capture, playlists and macros
 
 **Layouts** — tap a preset to arrange the picture layers of the scene: *Full frame*, *PiP*, *Split*,
@@ -619,6 +648,9 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
+| **Hoàn tác / làm lại** | Mọi thay đổi trong show đều lùi được bằng `Ctrl+Z` / `Ctrl+Shift+Z` (hoặc mũi tên trên thanh trên) — 60 bước, bấm nhầm lúc đang lên sóng cũng không mất. |
+| **Bố cục riêng cho từng màn** | Mỗi màn LED có thể dựng cùng một cảnh theo bố cục riêng (màn phụ PiP, màn chính đầy khung) mà không ảnh hưởng màn kia. |
+| **Ghi hình theo lịch** | Đặt giờ bắt đầu và số phút một lần; máy tự ghi và tự dừng mỗi ngày. |
 | **Bố cục dựng sẵn** | Sáu bố cục một chạm cho các lớp hình: đầy khung, **PiP**, chia đôi, trên/dưới, ba cột, chính + dải. Sau đó các lớp vẫn là lớp bình thường. |
 | **Thêm chuyển cảnh, 4 nút yêu thích** | Cắt, pha, dip, wipe, slide, **zoom** và **stinger** dùng cảnh; bốn nút yêu thích nằm ngay giao diện Dễ dùng, bấm là đưa cảnh đang chờ lên sóng với kiểu đó. |
 | **Chụp màn hình** | Lớp camera có thể chụp cả màn hình hoặc một cửa sổ (desktop capture của Electron) — chiếu laptop lên màn LED không cần thiết bị thêm. |
@@ -848,6 +880,31 @@ Bảng thuộc tính là một panel bên phải, không phải cửa sổ chặ
 
 <div align="center">
 <img src="docs/screenshot-layers.png" width="90%" alt="Thanh lớp với nút ẩn và ghim dưới màn hình" />
+</div>
+
+### Hoàn tác, bố cục riêng từng màn và ghi hình theo lịch
+
+**Hoàn tác / làm lại** — `Ctrl+Z` lùi một bước, `Ctrl+Shift+Z` (hoặc `Ctrl+Y`) tiến một bước, hai mũi
+tên trên thanh trên làm điều tương tự bằng chuột. Giữ 60 bước, nên xoá nhầm lớp, kéo lệch vị trí hay
+áp sai bố cục giữa buổi diễn đều lấy lại được.
+
+**Bố cục riêng cho từng màn** — mỗi thẻ màn hình có ô chọn bố cục cạnh ô chọn cảnh. Để *Theo cảnh* thì
+màn đi theo bố cục của cảnh; chọn một bố cục thì riêng màn đó dựng khác đi — ví dụ màn chính đầy khung,
+màn phụ hiển thị cùng các hình đó dưới dạng PiP. Lựa chọn lưu trên màn nên đổi cảnh không mất.
+
+> **Lưu ý:** bố cục riêng áp cho *cửa sổ đầu ra* của màn đó, không áp cho khung xem trước trong app.
+
+### Ghi hình theo lịch
+
+Thanh **Ghi hình theo lịch** tự bắt đầu và tự dừng ghi hình:
+
+* **ON / OFF** bật lịch; **Bắt đầu** là giờ trong ngày, **Số phút** là thời lượng.
+* Mỗi ngày một lần; giờ chạy kế tiếp hiện ngay cạnh các ô điều khiển.
+* Lần ghi theo lịch được ghi rõ trong dòng trạng thái để bạn biết vì sao máy ghi.
+
+<div align="center">
+<img src="docs/screenshot-schedule-undo.png" width="90%" alt="Thanh ghi hình theo lịch và hai nút hoàn tác / làm lại" />
+<img src="docs/screenshot-screen-layout.png" width="90%" alt="Một màn dựng cảnh theo bố cục PiP trong khi cảnh gốc đang chia đôi" />
 </div>
 
 ### Bố cục, chuyển cảnh, chụp màn hình, danh sách phát và macro

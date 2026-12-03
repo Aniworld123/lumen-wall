@@ -45,7 +45,7 @@
   const dualComps = { a: null, b: null };
   let dualSig = '';
   let dataTimer = null;
-  let recordState = { active: false, startedAt: 0 };
+  let recordState = { active: false, startedAt: 0, auto: false };
   const lastFetch = new Map();
   let activeTab = 'scenes';
   let plTimer = null;
@@ -114,6 +114,9 @@
     renderFavourites();
     bindMacros();
     renderMacros();
+    bindHistory();
+    pushHistory();
+    bindSchedule();
     renderStingerSelect();
     bindMixer();
     renderMixer();
@@ -253,8 +256,99 @@
   /* ------------------------------------------------------------------ *
    * Persistence
    * ------------------------------------------------------------------ */
+  /* ------------------------------------------------------------ undo / redo */
+  const HISTORY_LIMIT = 60;
+  let history = [];
+  let historyIndex = -1;
+  let restoring = false;
+
+  function snapshot() {
+    try {
+      return JSON.stringify(state);
+    } catch (e) {
+      return null;
+    }
+  }
+
+  function pushHistory() {
+    if (restoring) return;
+    const snap = snapshot();
+    if (!snap || history[historyIndex] === snap) return;
+    history = history.slice(0, historyIndex + 1);
+    history.push(snap);
+    if (history.length > HISTORY_LIMIT) history.shift();
+    historyIndex = history.length - 1;
+    renderHistoryButtons();
+  }
+
+  function renderHistoryButtons() {
+    const undoBtn = $('#btnUndo');
+    const redoBtn = $('#btnRedo');
+    if (undoBtn) undoBtn.disabled = historyIndex <= 0;
+    if (redoBtn) redoBtn.disabled = historyIndex >= history.length - 1;
+  }
+
+  function applySnapshot(snap) {
+    let parsed = null;
+    try {
+      parsed = JSON.parse(snap);
+    } catch (e) {
+      return;
+    }
+    if (!parsed) return;
+    restoring = true;
+    Object.keys(state).forEach((k) => { if (!(k in parsed)) delete state[k]; });
+    Object.assign(state, parsed);
+    selectedLayerId = state.scenes.some((sc) => (sc.layers || []).some((l) => l.id === selectedLayerId))
+      ? selectedLayerId : null;
+    persist();
+    renderHeader(); renderScenes(); renderSceneStrip(); renderScreenBar(); renderOutputs();
+    renderLayers(); renderInspector(); renderOverlayBar(); renderMacros();
+    renderFavourites(); renderStingerSelect(); renderMixer();
+    syncPreview(true);
+    restoring = false;
+  }
+
+  function undo() {
+    if (historyIndex <= 0) { setStatus(t('nothingToUndo'), 'warn'); return; }
+    historyIndex -= 1;
+    applySnapshot(history[historyIndex]);
+    renderHistoryButtons();
+    setStatus(t('undo'), 'ok');
+  }
+
+  function redo() {
+    if (historyIndex >= history.length - 1) { setStatus(t('nothingToRedo'), 'warn'); return; }
+    historyIndex += 1;
+    applySnapshot(history[historyIndex]);
+    renderHistoryButtons();
+    setStatus(t('redo'), 'ok');
+  }
+
+  function bindHistory() {
+    const undoBtn = $('#btnUndo');
+    const redoBtn = $('#btnRedo');
+    if (undoBtn) undoBtn.addEventListener('click', undo);
+    if (redoBtn) redoBtn.addEventListener('click', redo);
+    document.addEventListener('keydown', (e) => {
+      const mod = e.ctrlKey || e.metaKey;
+      if (!mod) return;
+      const tag = (e.target && e.target.tagName) || '';
+      if (tag === 'INPUT' || tag === 'TEXTAREA' || tag === 'SELECT') return;
+      if (e.key === 'z' || e.key === 'Z') {
+        e.preventDefault();
+        if (e.shiftKey) redo(); else undo();
+      } else if (e.key === 'y' || e.key === 'Y') {
+        e.preventDefault();
+        redo();
+      }
+    });
+    renderHistoryButtons();
+  }
+
   function persist() {
     if (saveTimer) clearTimeout(saveTimer);
+    if (!restoring) pushHistory();
     saveTimer = setTimeout(() => {
       const plain = JSON.parse(JSON.stringify(state));
       try {
@@ -1209,6 +1303,11 @@
             <span>${sc.contentW} × ${sc.contentH}</span>
           </div>
           <select data-screen-act="scene">${opts}</select>
+          <select class="screen-layout" data-screen-act="layout" title="${t('layouts')}">
+            ${['<option value="">' + t('layoutFollowScene') + '</option>']
+              .concat(LW.layouts ? LW.layouts.list.map((l) => `<option value="${l.id}" ${sc.layoutId === l.id ? 'selected' : ''}>${t(l.title)}</option>`) : [])
+              .join('')}
+          </select>
         </div>`;
       })
       .join('');
@@ -1231,6 +1330,16 @@
         setStatus(`${screen.name}: ${screen.enabled ? 'ON' : 'OFF'}`, 'ok');
       });
       row.addEventListener('change', (e) => {
+        const layoutSel = e.target.closest('[data-screen-act="layout"]');
+        if (layoutSel) {
+          const card = layoutSel.closest('[data-screen-row]');
+          const screen = state.screens.find((x) => x.id === card.dataset.screenRow);
+          if (!screen) return;
+          screen.layoutId = layoutSel.value || null;
+          persist(); renderScreenBar(); syncPreview(false);
+          setStatus(`${screen.name} · ${layoutSel.value ? t('layoutApplied') : t('layoutFollowScene')}`, 'ok');
+          return;
+        }
         const sel = e.target.closest('[data-screen-act="scene"]');
         if (!sel) return;
         const card = sel.closest('[data-screen-row]');
@@ -2155,11 +2264,11 @@
     if (bridge && bridge.onRecording) {
       bridge.onRecording((info) => {
         if (info && info.active) {
-          recordState = { active: true, startedAt: Date.now() };
+          recordState = { active: true, startedAt: Date.now(), auto: recordState.auto };
           btn.classList.add('on');
           $('#recLabel').textContent = t('recording');
         } else {
-          recordState = { active: false, startedAt: 0 };
+          recordState = { active: false, startedAt: 0, auto: false };
           btn.classList.remove('on');
           $('#recLabel').textContent = t('record');
           if (info && info.saved) toast(`${t('recordSaved')}: ${info.saved}`);
@@ -2173,6 +2282,105 @@
       const lbl = $('#recLabel');
       if (lbl) lbl.textContent = `${t('recording')} ${fmtTime(secs)}`;
     }, 1000);
+  }
+
+  /* ------------------------------------------------- scheduled recording */
+  function ensureSchedule() {
+    if (!state.recordSchedule) state.recordSchedule = { enabled: false, start: '20:00', minutes: 30, lastRun: '' };
+    return state.recordSchedule;
+  }
+
+  function renderSchedule() {
+    const sch = ensureSchedule();
+    const toggle = $('#scheduleToggle');
+    const start = $('#scheduleStart');
+    const mins = $('#scheduleMinutes');
+    const status = $('#scheduleStatus');
+    if (!toggle) return;
+    toggle.textContent = sch.enabled ? 'ON' : 'OFF';
+    toggle.classList.toggle('on', !!sch.enabled);
+    if (start) start.value = sch.start || '20:00';
+    if (mins) mins.value = sch.minutes || 30;
+    if (status) {
+      const next = nextRunLabel(sch);
+      status.textContent = sch.enabled ? `${t('nextRun')}: ${next}` : '';
+    }
+  }
+
+  function nextRunLabel(sch) {
+    if (!sch.start) return '—';
+    const now = new Date();
+    const [h, m] = String(sch.start).split(':').map(Number);
+    const target = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h || 0, m || 0, 0, 0);
+    if (target.getTime() <= now.getTime()) target.setDate(target.getDate() + 1);
+    return `${String(target.getHours()).padStart(2, '0')}:${String(target.getMinutes()).padStart(2, '0')}`;
+  }
+
+  function startScheduledRecording() {
+    const screen = state.screens.find((s) => s.enabled) || null;
+    if (!screen) { setStatus(t('recordNoOutput'), 'warn'); return; }
+    if (!bridge) { setStatus('Recording needs the desktop app', 'warn'); return; }
+    recordState.auto = true;
+    bridge.startRecording(screen.id);
+    setStatus(t('scheduledRecordStarted'), 'ok');
+  }
+
+  function stopScheduledRecording() {
+    if (!bridge) return;
+    recordState.auto = false;
+    bridge.stopRecording();
+    setStatus(t('scheduledRecordStopped'), 'ok');
+  }
+
+  function checkSchedule() {
+    const sch = ensureSchedule();
+    renderSchedule();
+    if (!sch.enabled) return;
+    const now = new Date();
+    const [h, m] = String(sch.start || '20:00').split(':').map(Number);
+    const start = new Date(now.getFullYear(), now.getMonth(), now.getDate(), h || 0, m || 0, 0, 0).getTime();
+    const key = `${now.toISOString().slice(0, 10)} ${sch.start}`;
+    if (!recordState.active && now.getTime() >= start && now.getTime() - start < 60000 && sch.lastRun !== key) {
+      sch.lastRun = key;
+      persist();
+      startScheduledRecording();
+    }
+    if (recordState.active && recordState.auto && recordState.startedAt &&
+        Date.now() - recordState.startedAt >= Math.max(1, sch.minutes || 30) * 60000) {
+      stopScheduledRecording();
+    }
+  }
+
+  function bindSchedule() {
+    const toggle = $('#scheduleToggle');
+    const start = $('#scheduleStart');
+    const mins = $('#scheduleMinutes');
+    const sch = ensureSchedule();
+    if (toggle) {
+      toggle.addEventListener('click', () => {
+        const s2 = ensureSchedule();
+        s2.enabled = !s2.enabled;
+        persist(); renderSchedule();
+        setStatus(`${t('recordSchedule')}: ${s2.enabled ? 'ON' : 'OFF'}`, 'ok');
+      });
+    }
+    if (start) {
+      start.addEventListener('change', () => {
+        ensureSchedule().start = start.value || '20:00';
+        ensureSchedule().lastRun = '';
+        persist(); renderSchedule();
+      });
+    }
+    if (mins) {
+      mins.addEventListener('change', () => {
+        ensureSchedule().minutes = Math.max(1, Number(mins.value) || 30);
+        persist(); renderSchedule();
+      });
+    }
+    renderSchedule();
+    setInterval(checkSchedule, 20000);
+    checkSchedule();
+    void sch;
   }
 
   /* ---------------------------------------------------------- live data */

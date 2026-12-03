@@ -93,6 +93,12 @@
     const stinger = (state.scenes || []).find((sc) => sc.id === state.stingerSceneId) || null;
     comp.setStinger(stinger);
 
+    // a screen may compose the scene with its own layout preset
+    const screenLayout = (window.LW.layouts && screen.layoutId)
+      ? window.LW.layouts.list.find((l) => l.id === screen.layoutId)
+      : null;
+    comp.setLayoutSlots(screenLayout ? screenLayout.slots : null);
+
     layout(cw, ch, screen.scaling || 'fit');
     setupNetwork();
     updateBadge();
