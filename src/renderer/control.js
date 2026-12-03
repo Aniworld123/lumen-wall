@@ -35,6 +35,7 @@
   let selectedLayerId = null;
   let selectedOutputId = null;
   let previewComp = null;
+  let screenSources = [];
   let saveTimer = null;
   let statusTimer = null;
   let cameraDevices = [];
@@ -107,6 +108,13 @@
     renderOverlayBar();
     bindPresets();
     renderPresets();
+    bindLayouts();
+    renderLayouts();
+    bindFavourites();
+    renderFavourites();
+    bindMacros();
+    renderMacros();
+    renderStingerSelect();
     bindMixer();
     renderMixer();
     bindStageEditing();
@@ -149,6 +157,7 @@
     }
 
     LW.listCameras().then((list) => { cameraDevices = list; });
+    listScreens().then((list) => { screenSources = list; });
     startPlaylistClock();
     if (state.uiMode !== 'pro') {
       selectedLayerId = null;
@@ -370,6 +379,7 @@
       brightness: 1
     });
     previewComp.setOverlays(overlayList());
+    previewComp.setStinger(stingerScene());
     const screen = programScreen();
     const cw = (screen && screen.contentW) || 1920;
     const ch = (screen && screen.contentH) || 1080;
@@ -640,6 +650,7 @@
   /* ----------------------------------------------------------------- scenes */
   function renderScenes() {
     setTimeout(renderOverlayBar, 0);
+    setTimeout(() => { renderFavourites(); renderStingerSelect(); }, 0);
     const list = $('#sceneList');
     if (!list) return;
     list.innerHTML = state.scenes.map((sc, i) => `
@@ -745,7 +756,7 @@
         .join('');
       sel.onchange = () => {
         state.settings.transition.type = sel.value;
-        persist();
+        persist(); renderFavourites();
       };
     }
     btn.addEventListener('click', take);
@@ -2453,6 +2464,8 @@
       if (cmd.action === 'toggle') togglePlay();
       else if (cmd.action === 'next') nextCue(false);
       else if (cmd.action === 'prev') prevCue();
+    } else if (cmd.type === 'macro') {
+      applyMacro(cmd.id);
     } else if (cmd.type === 'output') {
       const screen = state.screens.find((x) => x.id === cmd.id);
       if (screen) { screen.enabled = !!cmd.enabled; persist(); renderOutputs(); }
@@ -2563,6 +2576,183 @@
       return l;
     }
   };
+
+  /** Screens and windows that can be captured (desktop capture). */
+  function listScreens() {
+    if (bridge && bridge.listScreens) return bridge.listScreens().catch(() => []);
+    return Promise.resolve([]);
+  }
+
+  /* ----------------------------------------------------------------- macros */
+  function ensureMacros() {
+    if (!Array.isArray(state.macros)) state.macros = [];
+    return state.macros;
+  }
+
+  function applyMacro(id) {
+    const macro = ensureMacros().find((m) => m.id === id);
+    if (!macro) return;
+    if (macro.sceneId && state.scenes.some((sc) => sc.id === macro.sceneId)) {
+      recallScene(macro.sceneId, { type: state.settings.transition.type, duration: state.settings.transition.duration });
+    }
+    (macro.overlays || []).forEach((active, i) => {
+      const ov = ensureOverlays()[i];
+      if (ov) ov.active = !!active && !!ov.sceneId;
+    });
+    persist(); renderOverlayBar(); renderMacros();
+    setStatus(`${t('macroApplied')}: ${macro.name}`, 'ok');
+  }
+
+  function captureMacro() {
+    const overlays = ensureOverlays();
+    if (!overlays.some((o) => o.sceneId)) {
+      setStatus(t('macroNeedsOverlay'), 'warn');
+      return;
+    }
+    const sceneId = state.activeSceneId;
+    const scene = state.scenes.find((sc) => sc.id === sceneId);
+    const already = ensureMacros().some((m) => m.sceneId === sceneId &&
+      JSON.stringify(m.overlays) === JSON.stringify(overlays.map((o) => !!o.active)));
+    if (already) { setStatus(t('macroExists'), 'warn'); return; }
+    ensureMacros().push({
+      id: uid('macro'),
+      name: `${scene ? scene.name : 'Macro'} ${ensureMacros().length + 1}`,
+      sceneId,
+      overlays: overlays.map((o) => !!o.active && !!o.sceneId)
+    });
+    persist(); renderMacros();
+    setStatus(t('macroSaved'), 'ok');
+  }
+
+  function renderMacros() {
+    const row = $('#macroRow');
+    if (!row) return;
+    const macros = ensureMacros();
+    row.innerHTML = macros.map((m) => `
+      <div class="macro-card" data-macro="${m.id}">
+        <button class="macro-go" data-macro-act="go" title="${t('macroApply')}">
+          <svg class="ico"><use href="#i-play"/></svg>
+          <span>${escapeHtml(m.name)}</span>
+        </button>
+        <button class="macro-del" data-macro-act="del" title="${t('remove')}">
+          <svg class="ico"><use href="#i-x"/></svg>
+        </button>
+      </div>`).join('') + `
+      <button class="macro-add" id="macroAdd" title="${t('macroCapture')}">
+        <svg class="ico"><use href="#i-plus"/></svg><span>${t('macroCapture')}</span>
+      </button>`;
+  }
+
+  function bindMacros() {
+    const row = $('#macroRow');
+    if (!row || row.dataset.bound) return;
+    row.dataset.bound = '1';
+    row.addEventListener('click', (e) => {
+      if (e.target.closest('#macroAdd')) { captureMacro(); return; }
+      const card = e.target.closest('[data-macro]');
+      if (!card) return;
+      const act = e.target.closest('[data-macro-act]');
+      if (!act) return;
+      if (act.dataset.macroAct === 'go') applyMacro(card.dataset.macro);
+      if (act.dataset.macroAct === 'del') {
+        state.macros = ensureMacros().filter((m) => m.id !== card.dataset.macro);
+        persist(); renderMacros();
+      }
+    });
+  }
+
+  /* --------------------------------------------------------------- layouts */
+  function layoutDiagram(layout) {
+    const rects = layout.slots.map(([x, y, w, h]) =>
+      `<rect x="${1 + x * 30}" y="${1 + y * 18}" width="${Math.max(2, w * 30 - 1)}" height="${Math.max(2, h * 18 - 1)}" rx="1.5"/>`).join('');
+    return `<svg viewBox="0 0 32 20" aria-hidden="true">${rects}</svg>`;
+  }
+
+  function renderLayouts() {
+    const row = $('#layoutRow');
+    if (!row || !LW.layouts) return;
+    row.innerHTML = LW.layouts.list.map((l) => `
+      <button class="layout-btn" data-layout="${l.id}" title="${t(l.title)}">
+        ${layoutDiagram(l)}
+        <span>${t(l.title)}</span>
+      </button>`).join('');
+  }
+
+  function bindLayouts() {
+    const row = $('#layoutRow');
+    if (!row || row.dataset.bound) return;
+    row.dataset.bound = '1';
+    row.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-layout]');
+      if (!btn) return;
+      const scene = currentScene();
+      const placed = LW.layouts.apply(scene, btn.dataset.layout);
+      if (!placed) { setStatus(t('layoutNeedsMedia'), 'warn'); return; }
+      persist(); renderLayers(); renderInspector(); syncPreview(false);
+      setStatus(`${t('layoutApplied')} · ${placed}`, 'ok');
+    });
+  }
+
+  /* ------------------------------------------------- favourite transitions */
+  const FAVOURITES = ['cut', 'fade', 'wipe', 'slide'];
+  let stingerSceneId = null;
+
+  function renderFavourites() {
+    const current = ($('#takeTransition') || {}).value || state.settings.transition.type;
+    const html = FAVOURITES.map((k) => `
+      <button class="fav-btn ${k === current ? 'active' : ''}" data-fav="${k}" title="${t(cueTransitionLabel(k))}">
+        ${t(cueTransitionLabel(k))}
+      </button>`).join('');
+    ['#favRow', '#favRowDock'].forEach((sel) => {
+      const row = $(sel);
+      if (row) row.innerHTML = html;
+    });
+  }
+
+  function renderStingerSelect() {
+    const html = `<option value="">${t('stinger')}: ${t('overlayNone')}</option>` +
+      state.scenes.map((sc) => `<option value="${sc.id}" ${sc.id === stingerSceneId ? 'selected' : ''}>${t('stinger')}: ${escapeHtml(sc.name)}</option>`).join('');
+    ['#stingerScene', '#stingerSceneDock'].forEach((id) => {
+      const sel = $(id);
+      if (sel) sel.innerHTML = html;
+    });
+  }
+
+  function bindFavourites() {
+    ['#favRow', '#favRowDock'].forEach((selector) => {
+    const row = $(selector);
+    if (row && !row.dataset.bound) {
+      row.dataset.bound = '1';
+      row.addEventListener('click', (e) => {
+        const btn = e.target.closest('[data-fav]');
+        if (!btn) return;
+        const sel = $('#takeTransition');
+        if (sel) sel.value = btn.dataset.fav;
+        state.settings.transition.type = btn.dataset.fav;
+        persist(); renderFavourites();
+        if (state.previewSceneId) { take(); setStatus(t('take') + ' · ' + t(cueTransitionLabel(btn.dataset.fav)), 'ok'); }
+        else setStatus(t(cueTransitionLabel(btn.dataset.fav)), 'ok');
+      });
+    }
+    });
+
+    ['#stingerScene', '#stingerSceneDock'].forEach((selector) => {
+      const sel = $(selector);
+      if (!sel || sel.dataset.bound) return;
+      sel.dataset.bound = '1';
+      sel.onchange = () => {
+        stingerSceneId = sel.value || null;
+        state.stingerSceneId = stingerSceneId;
+        renderStingerSelect();
+        persist(); syncPreview(false);
+      };
+    });
+  }
+
+  function stingerScene() {
+    const id = stingerSceneId || state.stingerSceneId;
+    return state.scenes.find((sc) => sc.id === id) || null;
+  }
 
   /* ------------------------------------------------------------- templates */
   function renderPresets() {
@@ -2807,6 +2997,33 @@
     );
   }
 
+  /** Playlist editor, shown for video and web layers. */
+  function playlistSectionHtml(layer) {
+    if (layer.type !== 'video' && layer.type !== 'web') return '';
+    const items = layer.playlist || [];
+    const rows = items.length
+      ? items.map((it, i) => `
+        <div class="pl-row">
+          <span class="pl-name" title="${escapeHtml(it.name || it.url || it.src || '')}">${escapeHtml(it.name || it.url || it.src || '')}</span>
+          <input type="number" min="1" max="3600" data-pl-sec="${i}" value="${it.seconds || 30}" />
+          <button class="btn icon-only" data-pl-del="${i}" title="${t('remove')}">
+            <svg class="ico"><use href="#i-x"/></svg>
+          </button>
+        </div>`).join('')
+      : `<p class="hint">${t('playlistEmpty')}</p>`;
+    return `<div class="insp-section">
+      <h3>${t('playlist')}</h3>
+      <div class="pl-list">${rows}</div>
+      <div class="file-pick">
+        <input type="text" class="pl-input" data-pl-input placeholder="${t('playlistAdd')}" />
+        <button class="btn" data-pl-add-url>${t('add')}</button>
+      </div>
+      ${layer.type === 'video' ? `<button class="btn" data-pl-add-file style="margin-top:6px">
+        <svg class="ico"><use href="#i-film"/></svg>${t('chooseFile')}</button>` : ''}
+      <p class="hint">${t('playlistHint')}</p>
+    </div>`;
+  }
+
   function renderInspector() {
     const box = $('#inspector');
     setTimeout(updateSelectionBox, 0);
@@ -2851,6 +3068,7 @@
         if (!list.length) return '';
         return `<div class="insp-section"><h3>${g.title}</h3>${list.map(fieldHtml).join('')}</div>`;
       }).join('')}
+      ${playlistSectionHtml(layer)}
       <div class="insp-section">
         <h3>${t('actions')}</h3>
         <div style="display:flex;gap:8px">
@@ -2896,7 +3114,7 @@
         <select data-key="${f.key}">${(f.options || []).map((o) => `<option value="${o.value}" ${String(o.value) === String(v) ? 'selected' : ''}>${t(o.label)}</option>`).join('')}</select></div>`;
     }
     if (f.type === 'device') {
-      if (layer.source === 'url') return '';
+      if (layer.source && layer.source !== 'device') return '';
       const options = [`<option value="">${t('cameraDevice')}</option>`]
         .concat(cameraDevices.map((d) => `<option value="${escapeHtml(d.deviceId)}" ${layer.deviceId === d.deviceId ? 'selected' : ''}>${escapeHtml(d.label)}</option>`))
         .join('');
@@ -2908,6 +3126,20 @@
           </button>
         </div>
         ${cameraDevices.length ? '' : `<p class="hint">${t('noCameras')}</p>`}</div>`;
+    }
+    if (f.type === 'screens') {
+      if (layer.source !== 'screen') return '';
+      const options = [`<option value="">${t('screen')}</option>`]
+        .concat(screenSources.map((d) => `<option value="${escapeHtml(d.id)}" ${layer.screenId === d.id ? 'selected' : ''}>${escapeHtml(d.name)}</option>`))
+        .join('');
+      return `<div class="field"><label>${label}</label>
+        <div class="file-pick">
+          <select data-key="${f.key}" style="flex:1">${options}</select>
+          <button class="btn icon-only" data-refresh-screens title="${t('refresh')}">
+            <svg class="ico"><use href="#i-loop"/></svg>
+          </button>
+        </div>
+        ${screenSources.length ? '' : `<p class="hint">${t('noScreens')}</p>`}</div>`;
     }
     if (f.type === 'file') {
       const has = !!layer[f.key];
@@ -2971,6 +3203,17 @@
     });
 
     box.addEventListener('change', (e) => {
+      // playlist item duration
+      if (e.target.dataset.plSec != null) {
+        const layer = selectedLayer();
+        const idx = Number(e.target.dataset.plSec);
+        if (layer && layer.playlist && layer.playlist[idx]) {
+          layer.playlist[idx].seconds = Math.max(1, Number(e.target.value) || 30);
+          layer._plStart = null;
+          persist();
+        }
+        return;
+      }
       const key = e.target.dataset.key;
       if (!key) return;
       const layer = selectedLayer();
@@ -2987,8 +3230,58 @@
     });
 
     box.addEventListener('click', async (e) => {
+      // playlist editing
+      const addUrl = e.target.closest('[data-pl-add-url]');
+      if (addUrl) {
+        const layer = selectedLayer();
+        const input = $('#inspector [data-pl-input]');
+        const raw = input ? String(input.value || '').trim() : '';
+        if (!layer || !raw) return;
+        layer.playlist = layer.playlist || [];
+        layer.playlist.push({ name: raw.length > 60 ? `${raw.slice(0, 57)}…` : raw, url: raw, seconds: 30 });
+        if (!layer.url) layer.url = raw;
+        persist(); renderInspector();
+        setStatus(`${t('playlist')} +1`, 'ok');
+        return;
+      }
+      const addFile = e.target.closest('[data-pl-add-file]');
+      if (addFile) {
+        const layer = selectedLayer();
+        if (!layer) return;
+        const input = document.createElement('input');
+        input.type = 'file';
+        input.accept = 'video/*';
+        input.onchange = async () => {
+          const file = input.files && input.files[0];
+          if (!file) return;
+          const src = await fileToSrc(file);
+          layer.playlist = layer.playlist || [];
+          layer.playlist.push({ name: file.name.replace(/\.[^.]+$/, ''), src, seconds: 30 });
+          if (!layer.src) layer.src = src;
+          persist(); renderInspector(); syncPreview(false);
+          setStatus(`${t('playlist')} +1`, 'ok');
+        };
+        input.click();
+        return;
+      }
+      const del = e.target.closest('[data-pl-del]');
+      if (del) {
+        const layer = selectedLayer();
+        if (!layer || !layer.playlist) return;
+        layer.playlist.splice(Number(del.dataset.plDel), 1);
+        layer.playlistIndex = 0;
+        layer._plStart = null;
+        persist(); renderInspector();
+        return;
+      }
+
       if (e.target.closest('[data-refresh-devices]')) {
         cameraDevices = await LW.listCameras();
+        renderInspector();
+        return;
+      }
+      if (e.target.closest('[data-refresh-screens]')) {
+        screenSources = await listScreens();
         renderInspector();
         return;
       }

@@ -280,6 +280,8 @@
           <b id="pvwName">—</b>
           <span class="pvw-hint" id="pvwHint" data-i18n="takeHint">Select a scene to preview, then TAKE.</span>
         </div>
+        <div class="fav-row" id="favRow"></div>
+        <select id="stingerScene" class="take-transition stinger-select" title="Stinger"></select>
         <select id="takeTransition" class="take-transition"></select>
         <button class="btn primary take-btn" id="btnTake">
           <svg class="ico"><use href="#i-next" /></svg><span data-i18n="take">TAKE</span>
@@ -318,6 +320,32 @@
           <button class="quick-btn" data-quick="solid">
             <svg class="ico"><use href="#i-solid"/></svg><span data-i18n="addSolid">Colour</span>
           </button>
+        </div>
+
+        <div class="strip-block transition-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-next" /></svg><span data-i18n="transitions">Transitions</span></h2>
+            <span class="strip-hint" data-i18n="transitionsHint">Four favourite transitions — tap one to take the queued scene with it</span>
+            <div class="spacer"></div>
+            <select id="stingerSceneDock" class="take-transition stinger-select"></select>
+          </div>
+          <div class="fav-row" id="favRowDock"></div>
+        </div>
+
+        <div class="strip-block macro-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-star" /></svg><span data-i18n="macros">Macros</span></h2>
+            <span class="strip-hint" data-i18n="macrosHint">Save the current look (scene + overlays) and recall it with one tap — also from the phone</span>
+          </div>
+          <div class="macro-row" id="macroRow"></div>
+        </div>
+
+        <div class="strip-block layout-block">
+          <div class="strip-head">
+            <h2><svg class="ico"><use href="#i-grid" /></svg><span data-i18n="layouts">Layouts</span></h2>
+            <span class="strip-hint" data-i18n="layoutsHint">Arrange the picture layers: PiP, split screen, three columns</span>
+          </div>
+          <div class="layout-row" id="layoutRow"></div>
         </div>
 
         <div class="strip-block overlay-block">
@@ -420,6 +448,7 @@
   <script src="js/compositor.js"></script>
   <script src="js/scenes.js"></script>
   <script src="js/presets.js"></script>
+  <script src="js/layouts.js"></script>
   <script src="control.js"></script>
 </body>
 </html>

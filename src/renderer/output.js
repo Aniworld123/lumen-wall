@@ -90,6 +90,9 @@
     comp.resize(cw, ch);
 
     syncOverlays();
+    const stinger = (state.scenes || []).find((sc) => sc.id === state.stingerSceneId) || null;
+    comp.setStinger(stinger);
+
     layout(cw, ch, screen.scaling || 'fit');
     setupNetwork();
     updateBadge();

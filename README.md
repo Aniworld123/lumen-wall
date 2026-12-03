@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-70%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-80%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -47,6 +47,11 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
+| **Layout presets** | Six one-tap compositions for the picture layers: full frame, **PiP**, split, top/bottom, three columns, main + strip. The layers stay ordinary layers afterwards. |
+| **More transitions, four favourites** | Cut, fade, dip, wipe, slide, **zoom** and a scene-based **stinger**; four favourite buttons sit in the simple workspace and take the queued scene with the transition you picked. |
+| **Screen capture** | A camera layer can capture a whole screen or a single window (Electron desktop capture) — put a laptop's presentation on the wall without extra hardware. |
+| **Layer playlists** | A video or web layer can rotate through a list of clips or links, each with its own duration, looping forever — a sponsor loop with no operator. |
+| **Macros + phone buttons** | Save the current look (scene + overlay channels) as a macro, recall it with one tap on the desk **or from the phone remote**. |
 | **Graphics templates** | Seven ready-made layouts — lower third, scoreboard, news ticker, notice, welcome banner, price board, two columns. Tap one and it becomes a normal, fully editable scene (or an overlay channel). |
 | **Audio mixer** | A mixer strip for every video and web layer: volume, mute and a live level meter for videos; YouTube layers can be unmuted (the embed switches to `mute=0`) while keeping the LED picture full-frame. |
 | **Overlay channels** | Four overlay channels ride on top of the program: point a channel at any scene (logo, scoreboard, ticker, an emergency notice) and switch it on — it fades in over whatever is live, independent of the program transition. Screens pinned to their own scene stay clean. |
@@ -333,6 +338,32 @@ hide, pin and pick the others, or switch the scene underneath.
 <img src="docs/screenshot-layers.png" width="90%" alt="Layer strip with eye and padlock buttons under the screen" />
 </div>
 
+### Layouts, transitions, capture, playlists and macros
+
+**Layouts** — tap a preset to arrange the picture layers of the scene: *Full frame*, *PiP*, *Split*,
+*Top / bottom*, *Three columns*, *Main + strip*. Only picture layers (image, video, camera, web) move;
+text and graphics stay where they are.
+
+**Transitions** — the transition list now has **zoom** and **stinger**. A stinger plays a whole scene
+over the cut (`Stinger: <scene>` next to the favourite buttons), so you can build a branded wipe out of
+your own layers. The four favourite buttons take the queued scene to air with that transition in one
+tap.
+
+**Screen capture** — add a camera layer, set **Source → Screen capture**, refresh and pick the screen or
+window. The LED shows that desktop live (useful for presentations, dashboards, Zoom windows).
+
+**Layer playlists** — select a video or web layer and use the **Playlist** section in the inspector:
+paste links (web) or add clips (video), set a duration per item. The layer rotates through them and
+reloads the page or clip at the right moment; add one link and nothing changes.
+
+**Macros** — set the look you want (scene + overlay channels), then press **Save current look** in the
+MACROS strip. The macro appears as a button on the desk and on the phone remote, and recalls the whole
+look in one tap.
+
+<div align="center">
+<img src="docs/screenshot-macros-layouts.png" width="90%" alt="Transitions, macros, layouts, overlays and templates in the simple workspace" />
+</div>
+
 ### Graphics templates
 
 The **TEMPLATES** strip is the fastest way to get something on the wall that looks designed:
@@ -588,6 +619,11 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
+| **Bố cục dựng sẵn** | Sáu bố cục một chạm cho các lớp hình: đầy khung, **PiP**, chia đôi, trên/dưới, ba cột, chính + dải. Sau đó các lớp vẫn là lớp bình thường. |
+| **Thêm chuyển cảnh, 4 nút yêu thích** | Cắt, pha, dip, wipe, slide, **zoom** và **stinger** dùng cảnh; bốn nút yêu thích nằm ngay giao diện Dễ dùng, bấm là đưa cảnh đang chờ lên sóng với kiểu đó. |
+| **Chụp màn hình** | Lớp camera có thể chụp cả màn hình hoặc một cửa sổ (desktop capture của Electron) — chiếu laptop lên màn LED không cần thiết bị thêm. |
+| **Danh sách phát cho lớp** | Lớp video hoặc web tự luân phiên danh sách clip/link, mỗi mục một thời lượng, lặp vô hạn — chạy vòng quảng cáo không cần người trực. |
+| **Macro + nút trên điện thoại** | Lưu trạng thái đang chiếu (cảnh + kênh lớp phủ) thành macro, gọi lại bằng một lần bấm trên bàn điều khiển **hoặc trên điện thoại**. |
 | **Mẫu đồ hoạ** | Bảy bố cục dựng sẵn — thanh tên dưới, bảng điểm, chữ chạy, thông báo, banner chào mừng, bảng giá, hai cột. Bấm một mẫu là thành cảnh bình thường, sửa được toàn bộ (hoặc dùng làm kênh lớp phủ). |
 | **Mixer âm thanh** | Thanh mixer cho từng lớp video và web: âm lượng, tắt tiếng, đồng hồ đo mức cho video; lớp YouTube có thể bật tiếng (link nhúng chuyển sang `mute=0`) mà hình vẫn đầy khung LED. |
 | **Kênh lớp phủ** | Bốn kênh phủ nằm trên chương trình: gán mỗi kênh một cảnh (logo, bảng điểm, chữ chạy, thông báo khẩn) rồi bật — lớp phủ phai vào trên nội dung đang lên sóng, độc lập với chuyển cảnh. Màn đã ghim cảnh riêng vẫn sạch. |
@@ -812,6 +848,31 @@ Bảng thuộc tính là một panel bên phải, không phải cửa sổ chặ
 
 <div align="center">
 <img src="docs/screenshot-layers.png" width="90%" alt="Thanh lớp với nút ẩn và ghim dưới màn hình" />
+</div>
+
+### Bố cục, chuyển cảnh, chụp màn hình, danh sách phát và macro
+
+**Bố cục** — bấm một mẫu để sắp xếp các lớp hình của cảnh: *Đầy khung*, *PiP*, *Chia đôi*,
+*Trên / dưới*, *Ba cột*, *Chính + dải*. Chỉ các lớp hình (ảnh, video, camera, web) di chuyển; chữ và
+đồ hoạ giữ nguyên.
+
+**Chuyển cảnh** — danh sách có thêm **zoom** và **stinger**. Stinger phát cả một cảnh lên trên điểm
+cắt (`Stinger: <cảnh>` cạnh bốn nút yêu thích), nên bạn tự dựng được hiệu ứng chuyển có thương hiệu
+từ chính các lớp của mình. Bốn nút yêu thích đưa cảnh đang chờ lên sóng với kiểu đó bằng một lần bấm.
+
+**Chụp màn hình** — thêm lớp camera, chọn **Nguồn → Chụp màn hình**, bấm làm mới rồi chọn màn hình
+hoặc cửa sổ. Màn LED chiếu trực tiếp desktop đó (hợp cho thuyết trình, bảng số liệu, cửa sổ Zoom).
+
+**Danh sách phát cho lớp** — chọn lớp video hoặc web và dùng mục **Danh sách phát** trong bảng thuộc
+tính: dán link (web) hoặc thêm clip (video), đặt thời lượng từng mục. Lớp tự luân phiên và nạp lại
+đúng thời điểm; chỉ có một mục thì không có gì thay đổi.
+
+**Macro** — dựng trạng thái mong muốn (cảnh + các kênh lớp phủ) rồi bấm **Lưu trạng thái hiện tại**
+trong thanh MACRO. Macro hiện thành nút trên bàn điều khiển và trên điện thoại, gọi lại toàn bộ trạng
+thái bằng một lần bấm.
+
+<div align="center">
+<img src="docs/screenshot-macros-layouts.png" width="90%" alt="Chuyển cảnh, macro, bố cục, lớp phủ và mẫu đồ hoạ trong giao diện Dễ dùng" />
 </div>
 
 ### Mẫu đồ hoạ

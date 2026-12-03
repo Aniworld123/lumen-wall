@@ -133,6 +133,19 @@
   .foot { text-align: center; font-size: 11px; color: var(--ink-500); margin-top: 18px; }
   .offline { text-align: center; font-size: 12px; color: var(--danger); font-weight: 700; margin: 6px 0 0; display: none; }
   .offline.show { display: block; }
+
+  .macros { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; }
+  .macro {
+    padding: 14px 10px;
+    border-radius: 12px;
+    border: 1px solid #ffd0ad;
+    background: #fff;
+    color: #7a3b00;
+    font-size: 13px;
+    font-weight: 800;
+    cursor: pointer;
+  }
+  .macro:active { background: #ff6b00; color: #fff; }
 </style>
 </head>
 <body>
@@ -183,6 +196,11 @@
     </button>
   </section>
 
+  <section id="macroSection">
+    <h2 id="hMacros">Macros</h2>
+    <div class="macros" id="macroGrid"></div>
+  </section>
+
   <section>
     <h2 id="hOutputs">Outputs</h2>
     <div class="outputs" id="outputList"></div>
@@ -204,8 +222,8 @@
 (function () {
   'use strict';
   var dict = {
-    en: { sub: 'Remote control', program: 'PROGRAM', scenes: 'Scenes', playlist: 'Playlist', blackout: 'Blackout', freeze: 'Freeze', outputs: 'Outputs', on: 'ON', off: 'OFF', layers: 'layers', foot: 'LumenWall · LED screen controller', pinTitle: 'Access code', pinText: 'Enter the code shown in LumenWall settings.', connect: 'Connect', offline: 'Connection lost — retrying…' },
-    vi: { sub: 'Điều khiển từ xa', program: 'CHƯƠNG TRÌNH', scenes: 'Kịch bản', playlist: 'Danh sách phát', blackout: 'Tắt màn hình', freeze: 'Đóng băng', outputs: 'Đầu ra', on: 'BẬT', off: 'TẮT', layers: 'lớp', foot: 'LumenWall · điều khiển màn hình LED', pinTitle: 'Mã truy cập', pinText: 'Nhập mã hiển thị trong phần cài đặt LumenWall.', connect: 'Kết nối', offline: 'Mất kết nối — đang thử lại…' }
+    en: { sub: 'Remote control', program: 'PROGRAM', scenes: 'Scenes', playlist: 'Playlist', blackout: 'Blackout', freeze: 'Freeze', outputs: 'Outputs', macros: 'Macros', on: 'ON', off: 'OFF', layers: 'layers', foot: 'LumenWall · LED screen controller', pinTitle: 'Access code', pinText: 'Enter the code shown in LumenWall settings.', connect: 'Connect', offline: 'Connection lost — retrying…' },
+    vi: { sub: 'Điều khiển từ xa', program: 'CHƯƠNG TRÌNH', scenes: 'Kịch bản', playlist: 'Danh sách phát', blackout: 'Tắt màn hình', freeze: 'Đóng băng', outputs: 'Đầu ra', macros: 'Macro', on: 'BẬT', off: 'TẮT', layers: 'lớp', foot: 'LumenWall · điều khiển màn hình LED', pinTitle: 'Mã truy cập', pinText: 'Nhập mã hiển thị trong phần cài đặt LumenWall.', connect: 'Kết nối', offline: 'Mất kết nối — đang thử lại…' }
   };
   var lang = localStorage.getItem('lw-remote-lang') || 'en';
   var pin = localStorage.getItem('lw-remote-pin') || '';
@@ -233,6 +251,7 @@
     $('hScenes').textContent = t('scenes');
     $('hPlaylist').textContent = t('playlist');
     $('hOutputs').textContent = t('outputs');
+    $('hMacros').textContent = t('macros');
     $('lBlackout').textContent = t('blackout');
     $('lFreeze').textContent = t('freeze');
     $('foot').textContent = t('foot');
@@ -260,6 +279,19 @@
     var current = null;
     for (var i = 0; i < state.scenes.length; i++) if (state.scenes[i].id === state.activeSceneId) current = state.scenes[i];
     $('programName').textContent = current ? current.name : '—';
+
+    var mGrid = $('macroGrid');
+    if (mGrid) {
+      mGrid.innerHTML = '';
+      (state.macros || []).forEach(function (m) {
+        var mb = document.createElement('button');
+        mb.className = 'macro';
+        mb.textContent = m.name;
+        mb.addEventListener('click', function () { send({ type: 'macro', id: m.id }); });
+        mGrid.appendChild(mb);
+      });
+      $('macroSection').style.display = (state.macros || []).length ? '' : 'none';
+    }
 
     var grid = $('sceneGrid');
     grid.innerHTML = '';

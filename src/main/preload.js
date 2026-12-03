@@ -40,6 +40,7 @@ contextBridge.exposeInMainWorld('lw', {
   getFilePath,
   hasWebview: true,
   mediaUrl: (filePath) => ipcRenderer.invoke('media:url', filePath),
+  listScreens: () => ipcRenderer.invoke('screen:sources'),
   pickMedia: () => ipcRenderer.invoke('media:pick'),
   identify: (screenId) => ipcRenderer.send('output:identify', screenId),
   openOutput: (screenId) => ipcRenderer.send('output:open', screenId),

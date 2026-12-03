@@ -436,9 +436,11 @@
     camera: [
       F.select('source', 'source', [
         { value: 'device', label: 'cameraDevice' },
+        { value: 'screen', label: 'screenSource' },
         { value: 'url', label: 'cameraUrl' }
       ]),
       { key: 'deviceId', type: 'device', label: 'camera' },
+      { key: 'screenId', type: 'screens', label: 'screen' },
       F.text('url', 'streamUrl'),
       F.select('fit', 'fitMode', [
         { value: 'contain', label: 'contain' },
@@ -524,7 +526,7 @@
     F.range('keySoftness', 'softness', 0.01, 0.5, 0.01, '%')
   ];
 
-  const TRANSITIONS = ['cut', 'fade', 'dip', 'wipe', 'slide'];
+  const TRANSITIONS = ['cut', 'fade', 'dip', 'wipe', 'slide', 'zoom', 'stinger'];
 
   LW.scenes = { createScene, createLayer, builders, LAYER_TYPES, defaultState, uid, TRANSITIONS, webUrl, webLabel };
   LW.effectFields = effectFields;

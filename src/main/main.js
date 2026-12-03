@@ -8,6 +8,7 @@ const path = require('path');
 const {
   app,
   BrowserWindow,
+  desktopCapturer,
   dialog,
   ipcMain,
   screen,
@@ -296,6 +297,19 @@ ipcMain.handle('recording:save', async (_e, payload) => {
 
 /* ------------------------------------------------------------------ media */
 const { pathToFileURL } = require('url');
+
+// screens and windows that can be captured and put on the LED
+ipcMain.handle('screen:sources', async () => {
+  try {
+    const sources = await desktopCapturer.getSources({
+      types: ['screen', 'window'],
+      thumbnailSize: { width: 0, height: 0 }
+    });
+    return sources.map((src) => ({ id: src.id, name: src.name, kind: src.id.startsWith('screen') ? 'screen' : 'window' }));
+  } catch (err) {
+    return [];
+  }
+});
 
 ipcMain.handle('media:url', (_e, filePath) => {
   if (!filePath || typeof filePath !== 'string') return '';

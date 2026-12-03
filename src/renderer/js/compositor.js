@@ -424,18 +424,20 @@
       else drawFitted(ctx, img, box, l.fit || 'contain');
     },
 
-    video(ctx, l, box) {
-      if (!l.src) return;
-      let v = videoCache.get(l.src);
+    video(ctx, l, box, now) {
+      const item = LW.advancePlaylist(l, now || performance.now());
+      const src = (item && item.src) ? item.src : l.src;
+      if (!src) return;
+      let v = videoCache.get(src);
       if (!v) {
         v = document.createElement('video');
-        v.src = l.src;
+        v.src = src;
         v.loop = l.loop !== false;
         v.muted = l.muted !== false;
         v.playsInline = true;
         v.autoplay = true;
         v.play().catch(() => {});
-        videoCache.set(l.src, v);
+        videoCache.set(src, v);
         return;
       }
       // the mixer owns the audio of every video layer
@@ -490,6 +492,42 @@
           return;
         }
         paint(img);
+        return;
+      }
+
+      // desktop / window capture: a whole laptop screen on the LED
+      if (l.source === 'screen') {
+        const skey = `screen:${l.screenId || 'primary'}`;
+        let sentry = cameraCache.get(skey);
+        if (!sentry) {
+          sentry = { video: null, stream: null, error: null };
+          cameraCache.set(skey, sentry);
+          const start = (stream) => {
+            const v = document.createElement('video');
+            v.srcObject = stream;
+            v.muted = true;
+            v.playsInline = true;
+            v.autoplay = true;
+            v.play().catch(() => {});
+            sentry.stream = stream;
+            sentry.video = v;
+          };
+          const constraints = l.screenId
+            ? { audio: false, video: { mandatory: { chromeMediaSource: 'desktop', chromeMediaSourceId: l.screenId } } }
+            : null;
+          if (constraints && navigator.mediaDevices && navigator.mediaDevices.getUserMedia) {
+            navigator.mediaDevices.getUserMedia(constraints).then(start).catch((err) => { sentry.error = err; });
+          } else if (navigator.mediaDevices && navigator.mediaDevices.getDisplayMedia) {
+            navigator.mediaDevices.getDisplayMedia({ video: true, audio: false }).then(start).catch((err) => { sentry.error = err; });
+          } else {
+            sentry.error = new Error('unsupported');
+          }
+        }
+        if (!sentry.video || sentry.video.readyState < 2) {
+          drawPlaceholder(ctx, box, sentry.error ? 'SCREEN UNAVAILABLE' : 'SCREEN CAPTURE…');
+          return;
+        }
+        paint(sentry.video);
         return;
       }
 
@@ -742,6 +780,7 @@
       this._prevCanvas = null;
       this._transition = null;
       this.overlays = []; // global overlay channels drawn above the program scene
+      this.stingerScene = null; // scene used as a stinger transition
       this._lastTs = 0;
       this.fps = 0;
       this._frames = 0;
@@ -799,6 +838,11 @@
           target: o.active === false ? 0 : 1,
           duration: Math.max(0.05, Number(o.duration) || 0.35)
         }));
+    }
+
+    /** Scene played over the cut when the transition type is 'stinger'. */
+    setStinger(scene) {
+      this.stingerScene = scene || null;
     }
 
     /** How many overlay channels are actually visible right now. */
@@ -956,6 +1000,28 @@
         ctx.drawImage(prev, 0, 0, W, H);
       } else if (tr.type === 'slide') {
         ctx.drawImage(prev, -W * easeInOut(p), 0, W, H);
+      } else if (tr.type === 'zoom') {
+        const e = easeInOut(p);
+        const s = 1 + e * 0.35;
+        ctx.globalAlpha = 1 - e;
+        ctx.drawImage(prev, (W - W * s) / 2, (H - H * s) / 2, W * s, H * s);
+      } else if (tr.type === 'stinger') {
+        // the outgoing frame stays until the stinger covers the screen, the
+        // stinger scene covers the middle, then it uncovers the new scene
+        const half = p < 0.5;
+        if (half) {
+          ctx.globalAlpha = 1;
+          ctx.drawImage(prev, 0, 0, W, H);
+        }
+        const cover = p < 0.5 ? p * 2 : 1 - (p - 0.5) * 2;
+        if (this.stingerScene) {
+          this._drawSceneLayers(ctx, ts, W, H, this.stingerScene, easeInOut(cover));
+        } else {
+          // no stinger scene chosen: behave like a dip so TAKE never looks broken
+          ctx.globalAlpha = 1;
+          ctx.fillStyle = `rgba(0,0,0,${easeInOut(cover)})`;
+          ctx.fillRect(0, 0, W, H);
+        }
       } else {
         ctx.globalAlpha = 1 - p;
         ctx.drawImage(prev, 0, 0, W, H);
@@ -1018,6 +1084,37 @@
   LW.Compositor = Compositor;
 
   /** The <video> element a video layer is playing from (used by the mixer). */
+  /**
+   * Advance a layer playlist and return the item that should be on screen now.
+   * Items are { name, src | url, seconds }.
+   */
+  LW.advancePlaylist = function (layer, now) {
+    const list = (layer && layer.playlist) || [];
+    if (list.length === 0) return null;
+    if (list.length === 1) {
+      layer._plItem = list[0];
+      return list[0];
+    }
+    if (!layer._plStart) {
+      layer._plStart = now;
+      if (typeof layer.playlistIndex !== 'number') layer.playlistIndex = 0;
+    }
+    let index = ((layer.playlistIndex || 0) + list.length) % list.length;
+    let item = list[index];
+    let guard = 0;
+    let duration = Math.max(1, Number(item.seconds) || 30) * 1000;
+    while (now - layer._plStart > duration && guard < list.length * 3) {
+      index = (index + 1) % list.length;
+      layer.playlistIndex = index;
+      layer._plStart += duration;
+      item = list[index];
+      duration = Math.max(1, Number(item.seconds) || 30) * 1000;
+      guard += 1;
+    }
+    layer._plItem = item;
+    return item;
+  };
+
   LW.getVideoElement = function (src) {
     return src ? videoCache.get(src) || null : null;
   };
@@ -1036,6 +1133,21 @@
       this.canvas = canvas;
       this.frames = new Map(); // layerId -> iframe
       this.hidden = false;
+      this.lastLayers = [];
+      this.lastLive = true;
+      // a playlist has to advance even when nobody touches the app
+      this._timer = setInterval(() => this._tick(), 400);
+    }
+
+    _tick() {
+      const layers = this.lastLayers || [];
+      const rotating = layers.some((l) => l.type === 'web' && (l.playlist || []).length > 1);
+      if (!rotating) return;
+      this.sync(layers, this.lastLive);
+    }
+
+    dispose() {
+      clearInterval(this._timer);
     }
 
     setHidden(flag) {
@@ -1070,6 +1182,8 @@
 
     /** @param {Array} layers @param {boolean} live */
     sync(layers, live) {
+      this.lastLayers = layers || [];
+      this.lastLive = live !== false;
       const list = (layers || []).filter((l) => l.type === 'web' && l.visible !== false);
       const seen = new Set();
       const canvas = this.canvas;
@@ -1081,9 +1195,11 @@
       list.forEach((layer) => {
         seen.add(layer.id);
         const frame = this._frame(layer.id);
+        const item = LW.advancePlaylist(layer, Date.now());
+        const rawUrl = (item && item.url) ? item.url : layer.url;
         const src = (LW.scenes && LW.scenes.webUrl)
-          ? LW.scenes.webUrl(layer.url, { mute: layer.muted !== false })
-          : layer.url || '';
+          ? LW.scenes.webUrl(rawUrl, { mute: layer.muted !== false })
+          : rawUrl || '';
         if (frame.dataset.src !== src) {
           frame.dataset.src = src;
           frame.src = src;

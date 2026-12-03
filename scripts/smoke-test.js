@@ -104,6 +104,7 @@ async function testControl() {
   evalFile(window, 'js/compositor.js');
   evalFile(window, 'js/scenes.js');
   evalFile(window, 'js/presets.js');
+  evalFile(window, 'js/layouts.js');
   try {
     evalFile(window, 'control.js');
   } catch (err) {
@@ -222,6 +223,46 @@ async function testControl() {
   check('web url helper turns watch links into embeds',
     /youtube\.com\/embed\//.test(window.LW.scenes.webUrl('https://www.youtube.com/watch?v=abc12345678')));
   check('web overlay host exists over the preview', !!doc.getElementById('webHost'));
+
+  // layouts, transitions, capture, playlist, macros
+  check('layout presets are available',
+    !!(window.LW.layouts && window.LW.layouts.list.length >= 6),
+    `${(window.LW.layouts && window.LW.layouts.list.length) || 0} presets`);
+  const layoutScene = window.LW.scenes.createScene('layout test');
+  const webA = window.LW.scenes.createLayer('web');
+  const webB = window.LW.scenes.createLayer('web');
+  layoutScene.layers.push(webA, webB);
+  const placed = window.LW.layouts.apply(layoutScene, 'pip');
+  check('a layout preset arranges the picture layers',
+    placed === 2 && webB.w < 0.5 && webB.x > 0.5,
+    `placed ${placed}, pip w=${Number(webB.w).toFixed(2)} x=${Number(webB.x).toFixed(2)}`);
+  check('layout strip is rendered',
+    doc.querySelectorAll('#layoutRow .layout-btn').length === window.LW.layouts.list.length,
+    `${doc.querySelectorAll('#layoutRow .layout-btn').length} buttons`);
+  check('transitions include zoom and stinger',
+    window.LW.scenes.TRANSITIONS.indexOf('zoom') >= 0 && window.LW.scenes.TRANSITIONS.indexOf('stinger') >= 0,
+    window.LW.scenes.TRANSITIONS.join(','));
+  check('favourite transition chips are rendered',
+    doc.querySelectorAll('#favRow .fav-btn').length === 4,
+    `${doc.querySelectorAll('#favRow .fav-btn').length} chips`);
+  check('compositor can play a stinger scene', typeof window.LW.Compositor.prototype.setStinger === 'function');
+  check('screen capture is a camera source',
+    window.LW.schemas.camera.some((f) => f.key === 'source' && (f.options || []).some((o) => o.value === 'screen')) &&
+    window.LW.schemas.camera.some((f) => f.key === 'screenId'));
+
+  const plLayer = window.LW.scenes.createLayer('web');
+  plLayer.playlist = [
+    { name: 'one', url: 'https://youtu.be/aaaaaaaaaaa', seconds: 2 },
+    { name: 'two', url: 'https://youtu.be/bbbbbbbbbbb', seconds: 2 }
+  ];
+  const plNow = 1000;
+  const firstItem = window.LW.advancePlaylist(plLayer, plNow);
+  const laterItem = window.LW.advancePlaylist(plLayer, plNow + 2500);
+  check('layer playlists advance by item duration',
+    firstItem.name === 'one' && laterItem.name === 'two',
+    `${firstItem.name} -> ${laterItem.name}`);
+
+  check('macro strip is rendered', !!doc.getElementById('macroRow'));
 
   // templates + audio mixer
   check('templates module ships ready-made graphics',
@@ -459,6 +500,15 @@ async function testWebRemote() {
   });
 
   const page = await get('/');
+  const remoteWithMacros = new WebRemote({
+    port: 0,
+    pagePath: path.join(ROOT, 'src', 'main', 'remote-page.html')
+  });
+  remoteWithMacros.state = { scenes: [{ id: 's1', name: 'One', layers: [] }], macros: [{ id: 'm1', name: 'Opening' }] };
+  check('remote exposes macro buttons',
+    remoteWithMacros._publicState().macros.length === 1,
+    JSON.stringify(remoteWithMacros._publicState().macros));
+
   check('remote page served', page.status === 200 && page.body.indexOf('LumenWall') !== -1);
 
   const api = await get('/api/state');

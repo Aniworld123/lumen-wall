@@ -166,6 +166,7 @@ class WebRemote {
       freeze: !!s.freeze,
       lang: s.lang,
       scenes,
+      macros: (s.macros || []).map((m) => ({ id: m.id, name: m.name })),
       outputs: (s.screens || []).map((o) => ({ id: o.id, name: o.name, enabled: !!o.enabled, brightness: o.brightness })),
       playlist: {
         playing: !!playlist.playing,
