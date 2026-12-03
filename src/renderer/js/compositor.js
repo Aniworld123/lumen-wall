@@ -1152,6 +1152,7 @@
       this.canvas = canvas;
       this.frames = new Map(); // layerId -> iframe
       this.hidden = false;
+      this.status = new Map(); // layerId -> 'loading' | 'live' | 'offline'
       this.lastLayers = [];
       this.lastLive = true;
       // a playlist has to advance even when nobody touches the app
@@ -1193,6 +1194,14 @@
           frame.setAttribute('referrerpolicy', 'origin');
         }
         frame.style.cssText = 'position:absolute;border:0;pointer-events:none;background:#000;transform-origin:0 0;';
+        const mark = (state) => this.status.set(id, state);
+        mark('loading');
+        frame.addEventListener('load', () => mark('live'));
+        frame.addEventListener('error', () => mark('offline'));
+        if (useWebview) {
+          frame.addEventListener('did-finish-load', () => mark('live'));
+          frame.addEventListener('did-fail-load', () => mark('offline'));
+        }
         this.host.appendChild(frame);
         this.frames.set(id, frame);
       }
@@ -1249,9 +1258,27 @@
       if (live === false) this.setHidden(true);
     }
 
+    /** 'loading' | 'live' | 'offline' for a layer, or null when it has no frame. */
+    stateOf(id) {
+      return this.status.get(id) || null;
+    }
+
+    /** Force a fresh load of one web layer. */
+    reload(id) {
+      const frame = this.frames.get(id);
+      this.status.set(id, 'loading');
+      if (frame) {
+        try { frame.contentWindow.location.reload(); } catch (e) { /* cross origin */ }
+        const src = frame.dataset.src;
+        frame.dataset.src = '';
+        if (src) { frame.dataset.src = src; frame.src = src; }
+      }
+    }
+
     clear() {
       this.frames.forEach((f) => f.remove());
       this.frames.clear();
+      this.status.clear();
     }
   }
 

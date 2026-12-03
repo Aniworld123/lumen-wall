@@ -114,6 +114,19 @@
     renderFavourites();
     bindMacros();
     renderMacros();
+    bindSafety();
+    setInterval(() => {
+      document.querySelectorAll('[data-web-dot]').forEach((dot) => {
+        const st = (webOverlay && webOverlay.stateOf) ? webOverlay.stateOf(dot.dataset.webDot) : null;
+        dot.className = `chip-dot ${st || 'loading'}`;
+      });
+      const box = $('#inspector .web-status');
+      if (box) {
+        const layer = selectedLayer();
+        const st = (layer && webOverlay && webOverlay.stateOf) ? webOverlay.stateOf(layer.id) : null;
+        if (st) box.className = `web-status ${st}`;
+      }
+    }, 1500);
     bindHistory();
     pushHistory();
     bindSchedule();
@@ -256,6 +269,99 @@
   /* ------------------------------------------------------------------ *
    * Persistence
    * ------------------------------------------------------------------ */
+  /* --------------------------------------------------- on-air safety tools */
+  function renderSafety() {
+    const lockBtn = $('#btnDeskLock');
+    const banner = $('#deskLockBanner');
+    const safeBtn = $('#btnSafe');
+    const themeBtn = $('#btnTheme');
+    if (lockBtn) lockBtn.classList.toggle('active', !!state.deskLocked);
+    if (banner) banner.hidden = !state.deskLocked;
+    document.body.classList.toggle('desk-locked', !!state.deskLocked);
+    if (safeBtn) safeBtn.classList.toggle('active', state.settings.showGuides !== false);
+    if (themeBtn) {
+      themeBtn.innerHTML = `<svg class="ico"><use href="#${state.theme === 'dark' ? 'i-sun' : 'i-moon'}"/></svg>`;
+    }
+    applySafeArea();
+  }
+
+  function applySafeArea() {
+    const pct = Number((state.settings && state.settings.safeArea) || 5);
+    document.body.style.setProperty('--safe-area', `${pct}%`);
+    const label = $('#safeLabel');
+    if (label) label.textContent = `${pct}%`;
+  }
+
+  function setDeskLocked(locked) {
+    state.deskLocked = !!locked;
+    if (locked) {
+      selectedLayerId = null;
+      setEditing(false);
+    }
+    persist();
+    renderSafety();
+    renderLayers(); renderInspector(); syncPreview(false);
+    setStatus(locked ? t('deskLocked') : t('deskUnlocked'), locked ? 'warn' : 'ok');
+  }
+
+  function bindSafety() {
+    const lockBtn = $('#btnDeskLock');
+    if (lockBtn) lockBtn.addEventListener('click', () => setDeskLocked(!state.deskLocked));
+    const unlock = $('#deskUnlock');
+    if (unlock) unlock.addEventListener('click', () => setDeskLocked(false));
+    document.addEventListener('keydown', (e) => {
+      if (e.key === 'Escape' && state.deskLocked) setDeskLocked(false);
+    });
+
+    const safeBtn = $('#btnSafe');
+    if (safeBtn) {
+      safeBtn.addEventListener('click', () => {
+        state.settings.showGuides = state.settings.showGuides === false;
+        persist();
+        setGuidesVisible(true);
+        renderSafety();
+        setStatus(`${t('safeArea')}: ${state.settings.showGuides === false ? t('off') : (state.settings.safeArea || 5) + '%'}`, 'ok');
+      });
+    }
+
+    const themeBtn = $('#btnTheme');
+    if (themeBtn) {
+      themeBtn.addEventListener('click', () => {
+        state.theme = state.theme === 'dark' ? 'light' : 'dark';
+        document.body.dataset.theme = state.theme;
+        persist(); renderSafety();
+      });
+    }
+    renderSafety();
+  }
+
+  /* ------------------------------------------------------- saved link shelf */
+  function ensureShelf() {
+    if (!Array.isArray(state.linkShelf)) state.linkShelf = [];
+    return state.linkShelf;
+  }
+
+  function shelfSectionHtml(layer) {
+    if (layer.type !== 'web') return '';
+    const shelf = ensureShelf();
+    const chips = shelf.length
+      ? shelf.map((item) => `
+        <span class="shelf-chip ${item.url === layer.url ? 'active' : ''}">
+          <button data-shelf-use="${item.id}" title="${escapeHtml(item.url)}">${escapeHtml(item.name)}</button>
+          <button class="shelf-x" data-shelf-del="${item.id}" title="${t('remove')}">
+            <svg class="ico"><use href="#i-x"/></svg>
+          </button>
+        </span>`).join('')
+      : `<p class="hint">${t('shelfEmpty')}</p>`;
+    return `<div class="insp-section">
+      <h3>${t('linkShelf')}</h3>
+      <div class="shelf-row">${chips}</div>
+      <button class="btn" data-shelf-save style="margin-top:6px">
+        <svg class="ico"><use href="#i-star"/></svg>${t('shelfSave')}</button>
+      <p class="hint">${t('shelfHint')}</p>
+    </div>`;
+  }
+
   /* ------------------------------------------------------------ undo / redo */
   const HISTORY_LIMIT = 60;
   let history = [];
@@ -1032,6 +1138,7 @@
     };
 
     canvas.addEventListener('pointerdown', (e) => {
+      if (state.deskLocked) return;
       if (state.layout === 'dual' || e.button !== 0) return;
       const rect = screenRect();
       if (!rect) return;
@@ -1105,6 +1212,7 @@
 
     // arrow keys nudge, shift = bigger steps
     document.addEventListener('keydown', (e) => {
+      if (state.deskLocked) return;
       const layer = selectedLayer();
       if (!layer) return;
       const tag = (e.target && e.target.tagName) || '';
@@ -2733,6 +2841,7 @@
         <button class="chip-main" data-chip-act="pick" title="${escapeHtml(l.name || t(TYPE_LABEL[l.type] || 'layers'))}">
           <svg class="ico"><use href="#${TYPE_ICON[l.type] || 'i-solid'}"/></svg>
           <span class="chip-name">${escapeHtml(l.name || t(TYPE_LABEL[l.type] || 'layers'))}</span>
+          ${l.type === 'web' ? `<i class="chip-dot" data-web-dot="${l.id}"></i>` : ''}
         </button>
         <button class="chip-btn" data-chip-act="eye" title="${t('showHide')}"><svg class="ico"><use href="#${l.visible === false ? 'i-eye-off' : 'i-eye'}"/></svg></button>
         <button class="chip-btn" data-chip-act="lock" title="${t(l.locked ? 'unlock' : 'lock')}"><svg class="ico"><use href="#${l.locked ? 'i-lock' : 'i-unlock'}"/></svg></button>
@@ -3205,6 +3314,21 @@
     );
   }
 
+  /** Live status of a web layer, with a retry button. */
+  function webStatusHtml(layer) {
+    if (layer.type !== 'web') return '';
+    const st = (webOverlay && webOverlay.stateOf) ? webOverlay.stateOf(layer.id) : null;
+    const label = st === 'live' ? t('webLive') : st === 'offline' ? t('webOffline') : t('webLoading');
+    return `<div class="insp-section">
+      <h3>${t('webStatus')}</h3>
+      <div class="web-status ${st || 'loading'}">
+        <i class="dot"></i><span>${label}</span>
+        <button class="btn mini" data-web-retry>${t('retry')}</button>
+      </div>
+      <p class="hint">${t('webStatusHint')}</p>
+    </div>`;
+  }
+
   /** Playlist editor, shown for video and web layers. */
   function playlistSectionHtml(layer) {
     if (layer.type !== 'video' && layer.type !== 'web') return '';
@@ -3276,6 +3400,8 @@
         if (!list.length) return '';
         return `<div class="insp-section"><h3>${g.title}</h3>${list.map(fieldHtml).join('')}</div>`;
       }).join('')}
+      ${webStatusHtml(layer)}
+      ${shelfSectionHtml(layer)}
       ${playlistSectionHtml(layer)}
       <div class="insp-section">
         <h3>${t('actions')}</h3>
@@ -3438,6 +3564,47 @@
     });
 
     box.addEventListener('click', async (e) => {
+      // link shelf + web status
+      const shelfSave = e.target.closest('[data-shelf-save]');
+      if (shelfSave) {
+        const layer = selectedLayer();
+        if (layer && layer.url) {
+          const url = layer.url;
+          const exists = ensureShelf().some((x) => x.url === url);
+          if (!exists) {
+            ensureShelf().push({ id: uid('link'), name: LW.scenes.webLabel(url).slice(0, 18), url });
+            persist();
+          }
+          renderInspector();
+          setStatus(t('shelfSaved'), 'ok');
+        }
+        return;
+      }
+      const shelfUse = e.target.closest('[data-shelf-use]');
+      if (shelfUse) {
+        const layer = selectedLayer();
+        const item = ensureShelf().find((x) => x.id === shelfUse.dataset.shelfUse);
+        if (layer && item) {
+          layer.url = item.url;
+          layer._plStart = null;
+          persist(); renderInspector(); syncPreview(false); syncWebPreview();
+          setStatus(t('shelfApplied'), 'ok');
+        }
+        return;
+      }
+      const shelfDel = e.target.closest('[data-shelf-del]');
+      if (shelfDel) {
+        state.linkShelf = ensureShelf().filter((x) => x.id !== shelfDel.dataset.shelfDel);
+        persist(); renderInspector();
+        return;
+      }
+      if (e.target.closest('[data-web-retry]')) {
+        const layer = selectedLayer();
+        if (layer && webOverlay) webOverlay.reload(layer.id);
+        setStatus(t('webLoading'), 'ok');
+        return;
+      }
+
       // playlist editing
       const addUrl = e.target.closest('[data-pl-add-url]');
       if (addUrl) {

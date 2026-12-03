@@ -224,6 +224,27 @@ async function testControl() {
     /youtube\.com\/embed\//.test(window.LW.scenes.webUrl('https://www.youtube.com/watch?v=abc12345678')));
   check('web overlay host exists over the preview', !!doc.getElementById('webHost'));
 
+  // on-air safety tools
+  check('desk lock button exists', !!doc.getElementById('btnDeskLock'));
+  check('safe area guides exist', !!doc.querySelector('#guides .g-safe'));
+  check('theme toggle button exists', !!doc.getElementById('btnTheme'));
+  doc.getElementById('btnDeskLock').click();
+  await sleep(120);
+  const lockedBody = doc.body.classList.contains('desk-locked');
+  doc.getElementById('deskUnlock').click();
+  await sleep(120);
+  check('locking the desk hides the editing blocks',
+    lockedBody && !doc.body.classList.contains('desk-locked'),
+    `locked=${lockedBody}`);
+
+  const webLayerForShelf = window.LW.scenes.createLayer('web');
+  check('web layers report a load state',
+    typeof window.LW.WebOverlay.prototype.stateOf === 'function' &&
+    typeof window.LW.WebOverlay.prototype.reload === 'function');
+  check('the link shelf is wired in the control surface',
+    /linkShelf/.test(fs.readFileSync(path.join(ROOT, 'src', 'renderer', 'control.js'), 'utf8')));
+  void webLayerForShelf;
+
   // undo / redo, per-screen layout, scheduled recording
   check('undo and redo buttons exist', !!doc.getElementById('btnUndo') && !!doc.getElementById('btnRedo'));
   const layersBeforeUndo = doc.querySelectorAll('#layerStrip .layer-chip').length;

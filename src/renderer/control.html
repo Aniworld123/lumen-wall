@@ -36,6 +36,9 @@
     <symbol id="i-undo" viewBox="0 0 24 24"><path d="M9 7L4 12l5 5"/><path d="M4 12h9a6 6 0 0 1 0 12h-1"/></symbol>
     <symbol id="i-redo" viewBox="0 0 24 24"><path d="M15 7l5 5-5 5"/><path d="M20 12h-9a6 6 0 0 0 0 12h1"/></symbol>
     <symbol id="i-calendar" viewBox="0 0 24 24"><rect x="3" y="5" width="18" height="16" rx="2"/><path d="M3 10h18M8 3v4M16 3v4"/></symbol>
+    <symbol id="i-sun" viewBox="0 0 24 24"><circle cx="12" cy="12" r="4.2"/><path d="M12 2v2.5M12 19.5V22M2 12h2.5M19.5 12H22M4.9 4.9l1.8 1.8M17.3 17.3l1.8 1.8M19.1 4.9l-1.8 1.8M6.7 17.3l-1.8 1.8"/></symbol>
+    <symbol id="i-moon" viewBox="0 0 24 24"><path d="M20 14.5A8.5 8.5 0 0 1 9.5 4a8.5 8.5 0 1 0 10.5 10.5z"/></symbol>
+    <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 3l8 3v6c0 5-3.4 8.2-8 9-4.6-.8-8-4-8-9V6z"/><path d="M9 12l2 2 4-4"/></symbol>
     <symbol id="i-volume" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M16 9a4 4 0 0 1 0 6M18.5 6.5a8 8 0 0 1 0 11"/></symbol>
     <symbol id="i-volume-off" viewBox="0 0 24 24"><path d="M4 9.5h3.2L12 5.5v13L7.2 14.5H4z"/><path d="M16 9.5l4.5 5M20.5 9.5l-4.5 5"/></symbol>
     <symbol id="i-lock" viewBox="0 0 24 24"><rect x="5" y="10.5" width="14" height="10.5" rx="2.4"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
@@ -93,6 +96,15 @@
         <svg class="ico"><use href="#i-globe" /></svg>
         <span id="langLabel">EN</span>
       </button>
+      <button class="btn ghost icon-only" id="btnSafe" data-i18n-title="safeArea">
+        <svg class="ico"><use href="#i-target" /></svg>
+      </button>
+      <button class="btn ghost icon-only" id="btnTheme" data-i18n-title="theme">
+        <svg class="ico"><use href="#i-moon" /></svg>
+      </button>
+      <button class="btn ghost icon-only" id="btnDeskLock" data-i18n-title="deskLock">
+        <svg class="ico"><use href="#i-shield" /></svg>
+      </button>
       <button class="btn ghost icon-only" id="btnUndo" data-i18n-title="undo" disabled>
         <svg class="ico"><use href="#i-undo" /></svg>
       </button>
@@ -115,6 +127,12 @@
       </button>
     </div>
   </header>
+
+  <div class="desk-locked-banner" id="deskLockBanner" hidden>
+    <svg class="ico"><use href="#i-shield"/></svg>
+    <span data-i18n="deskLocked">Control desk locked — only scenes, TAKE and blackout</span>
+    <button class="btn mini" id="deskUnlock" data-i18n="unlockDesk">Unlock</button>
+  </div>
 
   <main class="workspace">
     <!-- ------------------------------------------------------------ -->
@@ -252,7 +270,7 @@
         <canvas id="preview"></canvas>
         <div class="live-flag"><span class="pulse"></span><span data-i18n="live">LIVE</span></div>
         <div class="guides" id="guides">
-          <div class="g-safe"></div>
+          <div class="g-safe"><span class="g-safe-label" id="safeLabel">5%</span></div>
           <div class="g-center-v"></div>
           <div class="g-center-h"></div>
         </div>
@@ -381,7 +399,7 @@
           <div class="layer-strip" id="layerStrip"></div>
         </div>
 
-        <div class="strip-block">
+        <div class="strip-block scene-block">
           <div class="strip-head">
             <h2><svg class="ico"><use href="#i-star" /></svg><span data-i18n="navScenes">Scenes</span></h2>
             <div class="spacer"></div>
@@ -391,7 +409,7 @@
           </div>
           <div class="scene-strip" id="sceneStrip"></div>
         </div>
-        <div class="strip-block">
+        <div class="strip-block media-block">
           <div class="strip-head">
             <h2><svg class="ico"><use href="#i-film" /></svg><span data-i18n="media">Media</span></h2>
             <span class="strip-hint" data-i18n="dragToScreen">Drag a photo or video onto the screen</span>

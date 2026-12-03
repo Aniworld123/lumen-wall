@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-88%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-94%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -47,6 +47,9 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
+| **Desk lock** | One button turns the desk into an operator panel: only scenes, TAKE and blackout stay on screen, canvas editing and shortcuts are off. `Esc` unlocks. |
+| **Web layer status + saved links** | A green/amber/red dot on every web layer ("Playing / Loading / Cannot load", with **Retry**), plus a shelf of saved links you can drop onto a layer without retyping on air. |
+| **Safe area + dark desk** | Optional guides with an adjustable safe area (5 % by default) for LED processors, and a one-tap dark theme for the control desk — the wall itself is untouched. |
 | **Undo / redo** | Every change to the show can be stepped back with `Ctrl+Z` / `Ctrl+Shift+Z` (or the arrows in the header) — 60 steps of history, so a mis-click on air is never final. |
 | **Per-screen layouts** | Each LED screen can compose the same scene with its own layout preset (PiP on the side screen, full frame on the main wall) without touching the other one. |
 | **Scheduled recording** | Pick a start time and a length once; the recording starts and stops by itself every day. |
@@ -339,6 +342,30 @@ hide, pin and pick the others, or switch the scene underneath.
 
 <div align="center">
 <img src="docs/screenshot-layers.png" width="90%" alt="Layer strip with eye and padlock buttons under the screen" />
+</div>
+
+### On-air safety: desk lock, web layer status, saved links, safe area, dark desk
+
+**Desk lock** — the shield button in the header hides every editing panel and turns the canvas
+read-only; what stays is the SCENES strip, the preview/TAKE bar and blackout/freeze. Hand the laptop to
+someone else without worrying. Press `Esc` (or **Unlock** in the banner) to get it back.
+
+**Web layer status** — every web/YouTube layer has a dot in the LAYERS strip and a status block in the
+inspector: **Playing** (green), **Loading…** (amber) or **Cannot load** (red) with a **Retry** button,
+so a blocked or mistyped link is visible before the audience notices.
+
+**Saved links** — press **Save this link** once and the URL joins the shelf; afterwards a single tap on
+a chip puts that link on the layer. Removal is one tap too.
+
+**Safe area** — the target button in the header shows the guides with a dashed safe area (default 5 %,
+adjustable) and its percentage, so nothing important ends up outside the LED processor's visible area.
+
+**Dark desk** — the moon button switches the control surface to the dark theme instantly (it is also in
+Settings); the LED output is never affected.
+
+<div align="center">
+<img src="docs/screenshot-safety.png" width="90%" alt="Safe area guides, saved links and web layer status" />
+<img src="docs/screenshot-desk-lock.png" width="90%" alt="Control desk locked: only scenes, TAKE and blackout" />
 </div>
 
 ### Undo / redo, per-screen layouts and scheduled recording
@@ -648,6 +675,9 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
+| **Khoá bàn điều khiển** | Một nút biến bàn điều khiển thành panel vận hành: chỉ còn cảnh, TAKE và tắt màn hình, mọi chỉnh sửa và phím tắt bị khoá. Bấm `Esc` để mở. |
+| **Trạng thái lớp web + kệ link** | Chấm xanh/vàng/đỏ trên từng lớp web ("Đang phát / Đang tải / Không tải được", kèm **Thử lại**), và kệ link đã lưu để gán vào lớp mà không phải gõ lại khi đang lên sóng. |
+| **Đường an toàn + giao diện tối** | Đường an toàn tuỳ chỉnh (mặc định 5 %) cho bộ xử lý LED, và nút đổi giao diện tối cho bàn điều khiển — màn LED không đổi. |
 | **Hoàn tác / làm lại** | Mọi thay đổi trong show đều lùi được bằng `Ctrl+Z` / `Ctrl+Shift+Z` (hoặc mũi tên trên thanh trên) — 60 bước, bấm nhầm lúc đang lên sóng cũng không mất. |
 | **Bố cục riêng cho từng màn** | Mỗi màn LED có thể dựng cùng một cảnh theo bố cục riêng (màn phụ PiP, màn chính đầy khung) mà không ảnh hưởng màn kia. |
 | **Ghi hình theo lịch** | Đặt giờ bắt đầu và số phút một lần; máy tự ghi và tự dừng mỗi ngày. |
@@ -880,6 +910,30 @@ Bảng thuộc tính là một panel bên phải, không phải cửa sổ chặ
 
 <div align="center">
 <img src="docs/screenshot-layers.png" width="90%" alt="Thanh lớp với nút ẩn và ghim dưới màn hình" />
+</div>
+
+### An toàn khi lên sóng: khoá bàn, trạng thái lớp web, kệ link, đường an toàn, giao diện tối
+
+**Khoá bàn điều khiển** — nút hình khiên trên thanh trên ẩn mọi bảng chỉnh sửa và khoá luôn khung
+hình; chỉ còn thanh CẢNH, thanh TAKE và tắt/đóng băng màn hình. Đưa laptop cho người khác bấm mà
+không sợ vào sửa lung tung. Bấm `Esc` (hoặc **Mở khoá** trên banner) để trở lại.
+
+**Trạng thái lớp web** — mỗi lớp web/YouTube có một chấm trong thanh LỚP và một khối trạng thái trong
+bảng thuộc tính: **Đang phát** (xanh), **Đang tải…** (vàng), **Không tải được** (đỏ) kèm nút **Thử
+lại** — link bị chặn hoặc gõ sai sẽ lộ ra trước khi khán giả thấy.
+
+**Kệ link đã lưu** — bấm **Lưu link này** một lần, sau đó chỉ cần bấm vào chip là link được nạp vào
+lớp. Xoá cũng một lần bấm.
+
+**Đường an toàn** — nút hình tâm trên thanh trên bật các đường dóng, gồm khung nét đứt an toàn (mặc
+định 5 %, chỉnh được) và nhãn phần trăm, để không đặt chữ ra ngoài vùng hiển thị của bộ xử lý LED.
+
+**Giao diện tối** — nút mặt trăng đổi ngay bàn điều khiển sang nền tối (cũng có trong Cài đặt); màn
+LED không hề bị ảnh hưởng.
+
+<div align="center">
+<img src="docs/screenshot-safety.png" width="90%" alt="Đường an toàn, kệ link và trạng thái lớp web" />
+<img src="docs/screenshot-desk-lock.png" width="90%" alt="Bàn điều khiển đã khoá: chỉ còn cảnh, TAKE và tắt màn hình" />
 </div>
 
 ### Hoàn tác, bố cục riêng từng màn và ghi hình theo lịch
