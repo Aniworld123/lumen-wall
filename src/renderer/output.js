@@ -16,6 +16,7 @@
   const badge = document.getElementById('badge');
 
   const comp = new window.LW.Compositor(canvas);
+  window.LW.outputComp = comp; // exposed for the automated checks
   const webHost = document.getElementById('webHost');
   const webOverlay = (webHost && window.LW.WebOverlay) ? new window.LW.WebOverlay(webHost, canvas) : null;
   let state = null;
@@ -42,6 +43,20 @@
     const scene = comp.scene || null;
     webOverlay.setHidden(!!(state && state.blackout));
     webOverlay.sync(scene ? scene.layers : [], !(state && state.blackout));
+  }
+
+  // Overlay channels ride on top of the program scene; a screen that is pinned
+  // to its own scene stays clean so the two screens keep working independently.
+  function syncOverlays() {
+    const list = [];
+    const followsProgram = !screen || screen.sceneMode !== 'scene';
+    if (followsProgram) {
+      (state.overlays || []).forEach((ov) => {
+        const scene = (state.scenes || []).find((s) => s.id === ov.sceneId);
+        if (scene) list.push({ scene, active: !!ov.active, duration: ov.duration });
+      });
+    }
+    comp.setOverlays(list);
   }
 
   function applyState(next, { force = false } = {}) {
@@ -74,6 +89,7 @@
     const ch = Math.max(8, Math.round(screen.contentH || 1080));
     comp.resize(cw, ch);
 
+    syncOverlays();
     layout(cw, ch, screen.scaling || 'fit');
     setupNetwork();
     updateBadge();

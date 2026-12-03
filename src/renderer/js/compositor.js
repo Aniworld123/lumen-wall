@@ -736,6 +736,8 @@
       this._layerClock = new Map();
       this._prevCanvas = null;
       this._transition = null;
+      this.overlays = []; // global overlay channels drawn above the program scene
+      this._lastTs = 0;
       this.fps = 0;
       this._frames = 0;
       this._fpsAt = performance.now();
@@ -777,6 +779,28 @@
       this.options = Object.assign({}, this.options, options);
     }
 
+    /**
+     * Global overlay channels: whole scenes that are composited on top of the
+     * program scene, each with its own fade in / fade out.
+     * @param {Array<{scene:object, active:boolean, duration?:number}>} list
+     */
+    setOverlays(list) {
+      const previous = new Map(this.overlays.map((o) => [o.scene.id, o.alpha]));
+      this.overlays = (list || [])
+        .filter((o) => o && o.scene)
+        .map((o) => ({
+          scene: o.scene,
+          alpha: previous.has(o.scene.id) ? previous.get(o.scene.id) : 0,
+          target: o.active === false ? 0 : 1,
+          duration: Math.max(0.05, Number(o.duration) || 0.35)
+        }));
+    }
+
+    /** How many overlay channels are actually visible right now. */
+    get activeOverlayCount() {
+      return this.overlays.filter((o) => o.alpha > 0.01).length;
+    }
+
     start() {
       if (this._raf) return;
       const loop = (ts) => {
@@ -804,9 +828,11 @@
       }
     }
 
-    _drawSceneLayers(ctx, now, W, H) {
-      if (!this.scene || this.options.blackout) return;
-      const layers = (this.scene.layers || []).filter((l) => l.visible !== false);
+    _drawSceneLayers(ctx, now, W, H, sceneArg, alphaMul) {
+      const scene = sceneArg || this.scene;
+      if (!scene || this.options.blackout) return;
+      const mul = alphaMul == null ? 1 : alphaMul;
+      const layers = (scene.layers || []).filter((l) => l.visible !== false);
       for (const layer of layers) {
         const painter = painters[layer.type];
         if (!painter) continue;
@@ -829,7 +855,7 @@
 
         const box = layerBox(layer, W, H);
         ctx.save();
-        ctx.globalAlpha = clamp((layer.opacity == null ? 1 : layer.opacity) * fx.alpha, 0, 1);
+        ctx.globalAlpha = clamp((layer.opacity == null ? 1 : layer.opacity) * fx.alpha * mul, 0, 1);
 
         if (layer.blend && layer.blend !== 'normal' && 'globalCompositeOperation' in ctx) {
           try { ctx.globalCompositeOperation = layer.blend; } catch (e) { /* ignore */ }
@@ -952,6 +978,19 @@
 
       this._drawSceneLayers(ctx, now, W, H);
       if (this._transition) this._drawTransition(ctx, ts, W, H);
+
+      // overlay channels fade independently of the program transition
+      if (this.overlays.length) {
+        const dt = this._lastTs ? Math.min(0.25, (ts - this._lastTs) / 1000) : 0;
+        for (const ov of this.overlays) {
+          const step = dt / ov.duration;
+          if (ov.alpha < ov.target) ov.alpha = Math.min(ov.target, ov.alpha + step);
+          else if (ov.alpha > ov.target) ov.alpha = Math.max(ov.target, ov.alpha - step);
+          if (ov.alpha <= 0.001) continue;
+          this._drawSceneLayers(ctx, now, W, H, ov.scene, ov.alpha);
+        }
+      }
+      this._lastTs = ts;
 
       const brightness = o.brightness == null ? 1 : o.brightness;
       if (brightness < 1) {

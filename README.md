@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-61%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-63%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -47,6 +47,7 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 | **Any screen shape** | Click the `1920 × 1080` chip above the screen to type **any** width and height — 512×256 processors, 3000×600 strips, 128×64 matrices — plus the scaling mode, in Simple and Pro alike. |
 | **Simple workspace** | The default interface keeps it to one big screen with big buttons: add a photo/video, add text, switch scene, drag a file onto the screen. No panels to learn — switch to **Pro** for the full studio when you need it. |
 | **Drop anything, anywhere** | Drag files from Finder/Explorer onto the window — a full-screen "drop here" target appears and the file lands on the LED screen. Dragging works from the media strip or the library too. |
+| **Overlay channels** | Four overlay channels ride on top of the program: point a channel at any scene (logo, scoreboard, ticker, an emergency notice) and switch it on — it fades in over whatever is live, independent of the program transition. Screens pinned to their own scene stay clean. |
 | **Layers that never trap you** | Every layer of the scene sits in one strip with an eye (hide) and a padlock (pin). Alt-click walks down the stack to reach a fully covered layer, and a pinned layer absorbs clicks instead of letting the layer behind it jump. |
 | **Built-in browser · YouTube on the LED** | Add a **Web / YouTube** layer, paste any YouTube link (`watch`, `shorts`, `live`, `youtu.be`, playlists) or any web page address — it plays full-frame on the LED, muted, looped and without YouTube controls or branding. |
 | **Two independent LED screens** | Each LED screen is a real, separate output with its own ON/OFF switch, size and scene: Output 1 can run the program while Output 2 shows a countdown, or each can run its own playlist. |
@@ -330,6 +331,26 @@ hide, pin and pick the others, or switch the scene underneath.
 <img src="docs/screenshot-layers.png" width="90%" alt="Layer strip with eye and padlock buttons under the screen" />
 </div>
 
+### Overlay channels (logo, scoreboard, ticker on top of everything)
+
+A layer belongs to one scene. An **overlay channel** does not: it puts a whole scene **on top of the
+program**, so a logo, a scoreboard, a running ticker or an emergency notice can stay on the wall while
+you keep switching scenes underneath.
+
+* The **OVERLAYS** bar has four channels. Pick a scene for a channel and press **ON** — it fades in
+  over the live picture (0.35 s by default) and stays there.
+* Press **OFF** and it fades out. The fade is independent of the program transition, so you can take
+  a scene and keep the logo up.
+* Only the **layers** of the overlay scene are drawn, never its background, so any existing scene can
+  be reused as an overlay.
+* Screens that are pinned to their **own** scene ignore the overlays — the two LED screens keep
+  working independently.
+* Channels are stored in the show file and come back when you reopen the app.
+
+<div align="center">
+<img src="docs/screenshot-overlays.png" width="90%" alt="Overlay channels under the screen" />
+</div>
+
 ### Two independent LED screens
 
 The **SCREENS** bar under the stage lists every LED output as a card:
@@ -459,6 +480,11 @@ scripts/
 └── smoke-test.js              31 headless checks (jsdom + real HTTP remote server)
 ```
 
+### Studying other production software
+
+`docs/FEATURE-STUDY.md` compares LumenWall with a professional live-production suite: what is already
+covered, what is worth borrowing for LED walls, and what deliberately stays out of scope.
+
 ### Development
 
 ```bash
@@ -528,6 +554,7 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 | **Khung chiếu mọi kích thước** | Bấm chip `1920 × 1080` phía trên màn hình để nhập **bất kỳ** chiều rộng/cao — bộ xử lý 512×256, màn dài 3000×600, ma trận 128×64 — kèm chế độ hiển thị, dùng được ở cả hai giao diện. |
 | **Giao diện Dễ dùng** | Mặc định chỉ có một màn hình lớn với các nút to: thêm ảnh/video, thêm chữ, đổi kịch bản, kéo tệp vào màn hình. Không cần học bảng điều khiển — bấm **Chuyên nghiệp** khi cần bản đầy đủ. |
 | **Thả ở đâu cũng được** | Kéo tệp từ Finder/Explorer vào cửa sổ — hiện khung "thả vào đây" toàn màn hình và tệp vào thẳng màn hình LED. Kéo từ dải thư viện hoặc tab Thư viện cũng được. |
+| **Kênh lớp phủ** | Bốn kênh phủ nằm trên chương trình: gán mỗi kênh một cảnh (logo, bảng điểm, chữ chạy, thông báo khẩn) rồi bật — lớp phủ phai vào trên nội dung đang lên sóng, độc lập với chuyển cảnh. Màn đã ghim cảnh riêng vẫn sạch. |
 | **Lớp không còn "bẫy" người dùng** | Mọi lớp của cảnh nằm trong một thanh: con mắt để ẩn, ổ khoá để ghim. Giữ Alt và bấm để chọn lớp bị che, lớp đã ghim thì chặn click để lớp bên dưới không nhảy theo. |
 | **Trình duyệt tích hợp · YouTube trên LED** | Thêm lớp **Web / YouTube**, dán link YouTube bất kỳ (`watch`, `shorts`, `live`, `youtu.be`, playlist) hoặc địa chỉ trang web — phát đầy khung trên LED, tắt tiếng, lặp vô hạn, không nút điều khiển, không logo. |
 | **Hai màn LED độc lập** | Mỗi màn LED là một đầu ra riêng: có công tắc ON/OFF, kích thước và cảnh riêng. Output 1 chạy chương trình trong khi Output 2 chiếu đếm ngược, hoặc mỗi màn chạy playlist của nó. |
@@ -749,6 +776,24 @@ Bảng thuộc tính là một panel bên phải, không phải cửa sổ chặ
 
 <div align="center">
 <img src="docs/screenshot-layers.png" width="90%" alt="Thanh lớp với nút ẩn và ghim dưới màn hình" />
+</div>
+
+### Kênh lớp phủ (logo, bảng điểm, chữ chạy nằm trên tất cả)
+
+Một lớp thì thuộc về một cảnh. **Kênh lớp phủ** thì không: nó đặt **cả một cảnh lên trên chương
+trình**, nên logo, bảng điểm, chữ chạy hay thông báo khẩn có thể nằm trên màn trong khi bạn vẫn đổi
+cảnh bên dưới.
+
+* Thanh **LỚP PHỦ** có bốn kênh. Chọn cảnh cho kênh rồi bấm **ON** — lớp phủ phai vào (mặc định
+  0.35 giây) và giữ nguyên.
+* Bấm **OFF** để phai ra. Hiệu ứng phai độc lập với chuyển cảnh của chương trình, nên vẫn lên sóng
+  cảnh mới mà logo không mất.
+* Chỉ **các lớp** của cảnh phủ được vẽ, không vẽ nền — nên cảnh có sẵn dùng lại được làm lớp phủ.
+* Màn đã ghim **cảnh riêng** sẽ bỏ qua lớp phủ — hai màn LED vẫn độc lập với nhau.
+* Các kênh được lưu trong file show và tự phục hồi khi mở lại app.
+
+<div align="center">
+<img src="docs/screenshot-overlays.png" width="90%" alt="Các kênh lớp phủ dưới khung hình" />
 </div>
 
 ### Hai màn LED độc lập

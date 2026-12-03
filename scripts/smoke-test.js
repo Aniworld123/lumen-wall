@@ -222,6 +222,12 @@ async function testControl() {
     /youtube\.com\/embed\//.test(window.LW.scenes.webUrl('https://www.youtube.com/watch?v=abc12345678')));
   check('web overlay host exists over the preview', !!doc.getElementById('webHost'));
 
+  // overlay channels
+  check('simple workspace exposes overlay channels',
+    doc.querySelectorAll('#overlayRow .ov-card').length === 4,
+    `${doc.querySelectorAll('#overlayRow .ov-card').length} channels`);
+  check('compositor can composite overlay scenes', typeof window.LW.Compositor.prototype.setOverlays === 'function');
+
   // overlapping layers: strip, pin and alt-click
   check('simple workspace lists every layer in a strip', !!doc.getElementById('layerStrip'));
   check('layer rows can be pinned', /data-l-act="lock"/.test(doc.getElementById('layerList').innerHTML));

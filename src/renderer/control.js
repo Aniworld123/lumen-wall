@@ -77,6 +77,7 @@
 
   async function startSurface() {
     previewComp = new LW.Compositor($('#preview'));
+    window.LW.__previewComp = previewComp; // exposed for the automated checks
     previewComp.start();
     if ($('#webHost') && window.LW && LW.WebOverlay && $('#preview')) {
       webOverlay = new LW.WebOverlay($('#webHost'), $('#preview'));
@@ -102,6 +103,8 @@
     bindSimpleWorkspace();
     bindScreenBar();
     bindLayerStrip();
+    bindOverlayBar();
+    renderOverlayBar();
     bindStageEditing();
     bindScreenSize();
     applyUiMode();
@@ -285,6 +288,71 @@
   };
   const programScreen = () => state.screens.find((s) => s.id === selectedOutputId) || state.screens[0] || null;
 
+  // four overlay channels, always present in the show file
+  function ensureOverlays() {
+    if (!Array.isArray(state.overlays)) state.overlays = [];
+    for (let i = state.overlays.length; i < 4; i += 1) {
+      state.overlays.push({ id: uid('ov'), name: `${t('overlays')} ${i + 1}`, sceneId: null, active: false, duration: 0.35 });
+    }
+    state.overlays = state.overlays.slice(0, 4);
+    return state.overlays;
+  }
+
+  function overlayList() {
+    return ensureOverlays().map((ov) => ({
+      scene: state.scenes.find((sc) => sc.id === ov.sceneId),
+      active: !!ov.active,
+      duration: ov.duration
+    })).filter((o) => o.scene);
+  }
+
+  function renderOverlayBar() {
+    const row = $('#overlayRow');
+    if (!row) return;
+    const overlays = ensureOverlays();
+    row.innerHTML = overlays.map((ov) => {
+      const on = !!ov.active && !!ov.sceneId;
+      return `
+      <div class="ov-card ${on ? 'on' : ''}" data-ov="${ov.id}">
+        <button class="ov-power" data-ov-act="toggle" title="${t('overlayTake')}">${on ? 'ON' : 'OFF'}</button>
+        <div class="ov-meta">
+          <b>${escapeHtml(ov.name)}</b>
+          <select data-ov-act="scene">
+            <option value="">${t('overlayNone')}</option>
+            ${state.scenes.map((sc) => `<option value="${sc.id}" ${sc.id === ov.sceneId ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`).join('')}
+          </select>
+        </div>
+      </div>`;
+    }).join('');
+  }
+
+  function bindOverlayBar() {
+    const row = $('#overlayRow');
+    if (!row || row.dataset.bound) return;
+    row.dataset.bound = '1';
+    row.addEventListener('click', (e) => {
+      const btn = e.target.closest('[data-ov-act="toggle"]');
+      if (!btn) return;
+      const card = btn.closest('[data-ov]');
+      const ov = ensureOverlays().find((o) => o.id === card.dataset.ov);
+      if (!ov) return;
+      if (!ov.sceneId) { setStatus(t('overlayNone'), 'warn'); return; }
+      ov.active = !ov.active;
+      persist(); renderOverlayBar(); syncPreview(false);
+      setStatus(`${ov.name} ${ov.active ? 'ON' : 'OFF'}`, 'ok');
+    });
+    row.addEventListener('change', (e) => {
+      const sel = e.target.closest('[data-ov-act="scene"]');
+      if (!sel) return;
+      const card = sel.closest('[data-ov]');
+      const ov = ensureOverlays().find((o) => o.id === card.dataset.ov);
+      if (!ov) return;
+      ov.sceneId = sel.value || null;
+      if (!ov.sceneId) ov.active = false;
+      persist(); renderOverlayBar(); syncPreview(false);
+    });
+  }
+
   function syncPreview(force, transition) {
     if (!previewComp) return;
     const scene = currentScene();
@@ -297,6 +365,7 @@
       freeze: !!state.freeze,
       brightness: 1
     });
+    previewComp.setOverlays(overlayList());
     const screen = programScreen();
     const cw = (screen && screen.contentW) || 1920;
     const ch = (screen && screen.contentH) || 1080;
@@ -566,6 +635,7 @@
 
   /* ----------------------------------------------------------------- scenes */
   function renderScenes() {
+    setTimeout(renderOverlayBar, 0);
     const list = $('#sceneList');
     if (!list) return;
     list.innerHTML = state.scenes.map((sc, i) => `
