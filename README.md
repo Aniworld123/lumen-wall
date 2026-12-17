@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-94%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-118%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -41,6 +41,7 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 
 | | |
 |---|---|
+| **Connect LED wizard** | **Connect LED** in the header: pick the display, set the wall size, press one button — the output opens fullscreen and paints an alignment pattern; the "can you see it?" branch walks through a five-step checklist with copyable diagnostics. |
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
 | **Direct editing on the screen** | Click anything on the preview to select it, drag to move, drag the eight handles to resize (Shift keeps the aspect), double-click to fill the frame, arrow keys to nudge. A live `62% × 61%` badge shows the size. |
@@ -136,14 +137,55 @@ npm run dist:linux  # Linux    (AppImage)
 
 ### Quick start
 
-1. Plug in / mirror the LED processor or the projector as an extra display.
-2. Open LumenWall → the **Outputs** panel already lists one output, assigned to a display.
-3. Pick a **content resolution** that matches your wall (or leave 1920 × 1080).
-4. Press **ON** next to the output — a fullscreen output window opens on that display.
+1. Plug the LED processor / projector in over HDMI, DP or DVI and set the computer to **Extend**.
+2. Open LumenWall → press **Connect LED** in the header (on first launch the connector opens by itself).
+3. Pick the display the LED is on, confirm the wall size, press **Turn the LED screen on** — the wall
+   shows a colour pattern so you can see it really works.
+4. Click **Yes, it is there** → the show is on the wall.
 5. In the **Layers** strip, add a `Text` layer and type your message in the Inspector on the right.
 6. Open **Effects** in the Inspector to add an entrance animation or a pulse.
 7. Switch the left panel to **Playlist**, add your scenes as cues, press **Play**.
 8. Open **Settings → Web remote**, enable it and open the shown address on your phone.
+
+### Connecting the LED screen (three steps)
+
+This is the part that used to be hidden inside the pro panels, so it now has a front door:
+
+* **Connect LED** in the header — always visible, with a red dot while no wall is live and a green dot
+  when the show is on the wall. A reminder pill under the header does the same while nothing is on air.
+* **Step 1 — choose the screen.** The connector lists every display the computer sees, with its
+  resolution and which one is the operator's main screen. If only one display is found it explains,
+  in plain words, how to switch Windows (`Win + P` → *Extend*) and macOS (Displays → *Extended*) to a
+  second screen, and to check the cable and the input on the processor.
+* **Step 2 — the wall size.** Presets for 1920 × 1080 / 1280 × 720 / 4K and free width × height for
+  long strips and small matrices, plus fit / fill / stretch.
+* **Step 3 — turn it on and check.** One big button opens the output window on that display **and**
+  paints an alignment pattern: colour bars, grey steps, a frame, a centre cross, a moving bar (proof of
+  live frames) and the screen name + size. Answer the question *"Do you see the colour pattern on the
+  LED?"* — **Yes** keeps the show, **No** opens a five-step checklist (extend mode, processor input,
+  cable, resolution, power cycle) together with a **diagnostics** block you can copy in one click.
+
+The desk also shows the truth instead of a guess: every output card has a status line —
+**Live on Display 2 · 1920 × 1080**, *Opening the LED window…* or *Not on the wall yet* — and the
+technical rows (content, scaling, per-screen scene, brightness, network output) stay folded behind
+**Advanced settings** until you need them. Press **Test pattern** on any card to flash the alignment
+pattern on that wall at any time.
+
+Two robustness details worth knowing:
+
+* Output windows that were live when the app was closed come back automatically on the next start.
+* If Windows renumbers the displays (reboot, unplugged HDMI), the saved display id no longer exists —
+  LumenWall notices and moves the screen to the closest display instead of silently opening it on the
+  operator's own monitor.
+
+<div align="center">
+<img src="docs/screenshot-connect-step1.png" width="90%" alt="Connect LED, step 1: pick the display" />
+<img src="docs/screenshot-connect-live.png" width="90%" alt="Connect LED, step 3: the wall is live" />
+<img src="docs/screenshot-connect-help.png" width="90%" alt="Nothing visible: checklist and diagnostics" />
+<img src="docs/screenshot-led-pattern.png" width="90%" alt="The alignment pattern on the LED wall" />
+</div>
+
+A printable version of the same checklist lives in [`docs/LED-SETUP.md`](docs/LED-SETUP.md).
 
 ### Concepts
 
@@ -165,6 +207,36 @@ or *Network stream (MJPEG)* for IP cameras, ffmpeg restreams and the bundled NDI
 **Content resolution** — the internal render resolution of an output. The window scales that canvas
 with the selected scaling mode. Use *pixel-perfect* integer scaling when the LED processor expects
 1:1 pixels.
+
+### Kết nối màn hình LED (3 bước)
+
+Đây là phần trước đây bị giấu trong các bảng nâng cao, nên giờ nó có cửa chính:
+
+* **Kết nối LED** trên thanh trên — luôn hiện, chấm đỏ khi chưa có màn nào chạy và chấm xanh khi hình
+  đã ra màn LED. Thêm một dải nhắc ngay dưới thanh trên khi chưa có gì lên sóng.
+* **Bước 1 — chọn màn hình.** Hộp kết nối liệt kê mọi màn hình máy tính đang thấy, kèm độ phân giải và
+  đâu là màn hình chính của người vận hành. Nếu chỉ thấy 1 màn hình, app hướng dẫn bằng lời lẽ đơn giản
+  cách chuyển Windows (`Win + P` → *Extend*) và macOS (Màn hình → *Mở rộng*), cùng việc kiểm tra dây và
+  cổng vào trên bộ xử lý.
+* **Bước 2 — kích thước màn.** Có sẵn 1920 × 1080 / 1280 × 720 / 4K và ô nhập rộng × cao tuỳ ý cho bảng
+  dài hay ma trận nhỏ, kèm chế độ fit / fill / stretch.
+* **Bước 3 — bật và kiểm tra.** Một nút lớn mở cửa sổ xuất trên màn đó **và** vẽ hình căn chỉnh: dải
+  màu, thang xám, khung viền, dấu thập giữa, thanh chạy (chứng minh hình đang động) cùng tên và kích
+  thước màn hình. Trả lời câu hỏi *"Bạn có thấy hình màu trên màn LED chưa?"* — **Có** là giữ nguyên,
+  **Không** sẽ mở danh sách 5 bước kiểm tra (chế độ mở rộng, cổng vào của bộ xử lý, dây, độ phân giải,
+  tắt bật lại) kèm phần **chẩn đoán** sao chép được bằng một cú nhấp.
+* Bàn điều khiển hiển thị đúng thực tế thay vì phỏng đoán: mỗi thẻ đầu ra có dòng trạng thái
+  **Đang phát trên Màn hình 2 · 1920 × 1080**, *Đang mở cửa sổ LED…* hoặc *Chưa lên màn hình LED* — còn
+  các mục kỹ thuật (nội dung, scaling, kịch bản riêng, độ sáng, xuất qua mạng) nằm gọn trong
+  **Thiết lập nâng cao** cho đến khi bạn cần. Nút **Hình mẫu** trên mỗi thẻ bật hình căn chỉnh bất cứ lúc nào.
+
+Hai điểm bền bỉ đáng biết:
+
+* Cửa sổ xuất đang bật khi tắt app sẽ tự mở lại ở lần khởi động sau.
+* Nếu Windows đổi số màn hình (khởi động lại, rút cắm HDMI), mã màn hình đã lưu không còn tồn tại —
+  LumenWall nhận ra và chuyển sang màn hình gần đúng thay vì lặng lẽ mở trên màn hình của bạn.
+
+Bản danh sách kiểm tra in được nằm ở [`docs/LED-SETUP.md`](docs/LED-SETUP.md).
 
 ### Playlist / timeline
 
@@ -669,6 +741,7 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 
 | | |
 |---|---|
+| **Trợ lý kết nối LED** | Nút **Kết nối LED** trên thanh trên: chọn màn hình, đặt kích thước, bấm một nút — cửa sổ xuất mở toàn màn hình kèm hình căn chỉnh; nhánh "bạn có thấy không?" dẫn tiếp danh sách 5 bước kiểm tra và phần chẩn đoán sao chép được. |
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
 | **Sửa trực tiếp trên màn hình** | Bấm vào bất cứ thứ gì trên khung hình để chọn, kéo để di chuyển, kéo 8 nút để đổi kích thước (giữ Shift để giữ tỉ lệ), bấm đúp để phủ kín, phím mũi tên để dịch. Có nhãn `62% × 61%` hiện kích thước liên tục. |
@@ -732,10 +805,11 @@ Tự tạo bộ cài: `npm run dist:win`, `npm run dist:mac` (phải chạy trê
 
 ### Bắt đầu nhanh
 
-1. Cắm bộ xử lý LED hoặc máy chiếu như một màn hình phụ.
-2. Mở LumenWall → bảng **Đầu ra** đã có sẵn một đầu ra.
-3. Chọn **độ phân giải nội dung** đúng với màn LED.
-4. Bấm **ON** cạnh đầu ra — cửa sổ xuất toàn màn hình mở trên màn hình đó.
+1. Cắm bộ xử lý LED / máy chiếu bằng HDMI, DP hoặc DVI và đặt máy tính ở chế độ **Mở rộng** (Extend).
+2. Mở LumenWall → bấm **Kết nối LED** trên thanh trên (lần đầu mở app, hộp kết nối tự hiện ra).
+3. Chọn màn hình đang cắm LED, xác nhận kích thước màn, bấm **Bật màn hình LED** — màn LED hiện hình
+   màu để bạn thấy nó chạy thật.
+4. Bấm **Có, thấy rồi** → hình đã ra màn LED.
 5. Trong dải **Lớp**, thêm lớp `Chữ` và nhập nội dung ở bảng **Thuộc tính**.
 6. Mở mục **Hiệu ứng** trong bảng Thuộc tính để thêm chuyển động.
 7. Chuyển bảng trái sang **Danh sách phát**, thêm các kịch bản thành cue rồi bấm **Chạy**.

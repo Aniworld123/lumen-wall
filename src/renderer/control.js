@@ -51,6 +51,13 @@
   let plTimer = null;
   let plRaf = null;
 
+  /* LED connection: what the main process told us about the output windows */
+  const outputStatus = new Map(); // screenId -> { open, displayId, displayLabel, displaySize, fullscreen }
+  const advOpen = new Set();      // output cards showing their advanced block
+  let nudgeHidden = false;
+  let wiz = null;                 // { step, screenId, showHelp }
+  let appInfo = null;
+
   /* ------------------------------------------------------------------ *
    * Boot
    * ------------------------------------------------------------------ */
@@ -91,6 +98,7 @@
 
     await refreshDisplays();
     ensureFirstOutput();
+    healDisplayIds();
     bindChrome();
     bindOutputs();
     bindScenes();
@@ -115,6 +123,7 @@
     bindMacros();
     renderMacros();
     bindSafety();
+    bindConnect();
     setInterval(() => {
       document.querySelectorAll('[data-web-dot]').forEach((dot) => {
         const st = (webOverlay && webOverlay.stateOf) ? webOverlay.stateOf(dot.dataset.webDot) : null;
@@ -159,9 +168,16 @@
     if (bridge) {
       bridge.onDisplays(async (list) => {
         displays = list || [];
+        healDisplayIds();
         renderOutputs();
+        renderScreenBar();
         renderStatus();
+        refreshOutputStatus();
       });
+      if (bridge.getAppInfo) bridge.getAppInfo().then((info) => { appInfo = info; }).catch(() => {});
+      if (bridge.onOutputStatus) bridge.onOutputStatus((list) => setOutputStatus(list));
+      refreshOutputStatus();
+      setInterval(refreshOutputStatus, 4000);
       if (bridge.onRemoteCommand) {
         bridge.onRemoteCommand((cmd) => handleRemoteCommand(cmd));
       }
@@ -182,6 +198,14 @@
     }
 
     setStatus(t('saved'), 'ok');
+
+    // first launch on a real machine: open the connector instead of leaving a
+    // black wall and a wall of buttons
+    if (bridge && !state.settings.connectSeen) {
+      setTimeout(() => {
+        if (!wiz && !state.screens.some((s) => outputStateOf(s) === 'live')) openConnectWizard();
+      }, 700);
+    }
   }
 
   function normalize(loaded) {
@@ -215,7 +239,7 @@
     st.playlist.startedAt = 0;
     st.playlist.loop = st.playlist.loop !== false;
     st.webremote = Object.assign({ enabled: false, port: 7801, pin: '' }, st.webremote || {});
-    st.settings = Object.assign({ outputFps: 60, showGuides: true, transition: { type: 'fade', duration: 0.4 } }, st.settings || {});
+    st.settings = Object.assign({ outputFps: 60, showGuides: true, connectSeen: false, transition: { type: 'fade', duration: 0.4 } }, st.settings || {});
     st.settings.transition = Object.assign({ type: 'fade', duration: 0.4 }, st.settings.transition || {});
     st.screens = Array.isArray(st.screens) ? st.screens : [];
     st.screens = st.screens.map((s) => Object.assign({
@@ -225,6 +249,7 @@
       scaling: 'fit',
       sceneMode: 'program',
       brightness: 1,
+      testPattern: false,
       network: { enabled: false, protocol: 'ddp', host: '192.168.1.100', port: 4048, width: 128, height: 64, fps: 20, universe: 0 }
     }, s, { network: Object.assign({ enabled: false, protocol: 'ddp', host: '192.168.1.100', port: 4048, width: 128, height: 64, fps: 20, universe: 0 }, s.network || {}) }));
     return st;
@@ -262,13 +287,461 @@
       sceneMode: 'program',
       sceneId: null,
       brightness: 1,
+      testPattern: false,
       network: { enabled: false, protocol: 'ddp', host: '192.168.1.100', port: 4048, width: 128, height: 64, fps: 20, universe: 0 }
     };
   }
 
+  /* -------------------------------------------------------- LED connection *
+   * Everything the operator needs to get a picture on the wall lives here:
+   * live truth about the output windows, a display self-repair, and a three
+   * step wizard that ends with an alignment pattern on the LED itself.
+   */
+  const sameId = (a, b) => String(a) === String(b);
+
+  function setOutputStatus(list) {
+    outputStatus.clear();
+    (list || []).forEach((o) => {
+      if (o && o.screenId != null) outputStatus.set(o.screenId, o);
+    });
+    renderConnect();
+    renderOutputs();
+    renderScreenBar();
+  }
+
+  async function refreshOutputStatus() {
+    if (!bridge || !bridge.getOutputStatus) return false;
+    try {
+      setOutputStatus(await bridge.getOutputStatus());
+      return true;
+    } catch (e) {
+      return false;
+    }
+  }
+
+  function displayOfScreen(s) {
+    return displays.find((d) => sameId(d.id, s.displayId)) || null;
+  }
+
+  function displayNo(d) {
+    const i = displays.findIndex((x) => sameId(x.id, d.id));
+    return i >= 0 ? `${t('display')} ${i + 1}` : t('display');
+  }
+
+  // live | starting | off - the single source of truth for every LED badge
+  function outputStateOf(s) {
+    if (!s) return 'off';
+    if (!bridge) return s.enabled ? 'live' : 'off'; // browser preview
+    const o = outputStatus.get(s.id);
+    if (!o || !o.open) return s.enabled ? 'starting' : 'off';
+    return 'live';
+  }
+
+  function statusLine(s) {
+    const st = outputStateOf(s);
+    const o = outputStatus.get(s.id) || {};
+    const d = (o.displayId != null && displays.find((x) => sameId(x.id, o.displayId))) || displayOfScreen(s);
+    const where = d ? `${displayNo(d)}${d.size ? ' · ' + d.size : ''}` : t('display');
+    if (st === 'live') return `${t('outputLive')} ${where}`;
+    if (st === 'starting') return t('outputPending');
+    return t('outputOff');
+  }
+
+  // Windows renumbers displays after a reboot or an HDMI re-plug: relocate the
+  // screens instead of leaving the show pointing at a display that is gone.
+  function healDisplayIds() {
+    if (!displays.length || !state || !state.screens.length) return false;
+    const used = new Set();
+    state.screens.forEach((s) => {
+      const hit = displays.find((d) => sameId(d.id, s.displayId));
+      if (hit) used.add(hit.id);
+    });
+    let changed = false;
+    state.screens.forEach((s) => {
+      if (displays.some((d) => sameId(d.id, s.displayId))) return;
+      const spare =
+        displays.find((d) => !d.primary && !used.has(d.id)) ||
+        displays.find((d) => !used.has(d.id)) ||
+        displays[0];
+      if (!spare) return;
+      s.displayId = spare.id;
+      used.add(spare.id);
+      changed = true;
+    });
+    if (changed) {
+      persist();
+      setStatus(t('displayRemapped'), 'warn');
+    }
+    return changed;
+  }
+
+  // unlike persist(), this one has finished saving before it returns: the main
+  // process must know the display before it opens the window
+  function flushSave() {
+    if (!bridge || !bridge.saveState) return Promise.resolve();
+    try {
+      return Promise.resolve(bridge.saveState(JSON.parse(JSON.stringify(state))));
+    } catch (e) {
+      return Promise.resolve();
+    }
+  }
+
+  async function openLed(screenId) {
+    const s = state.screens.find((x) => sameId(x.id, screenId));
+    if (!s) return;
+    s.enabled = true;
+    healDisplayIds();
+    renderOutputs(); renderScreenBar(); renderConnect();
+    await flushSave();
+    if (bridge && bridge.openOutput) bridge.openOutput(s.id);
+    if (bridge && bridge.placeOutput && s.displayId != null) {
+      setTimeout(() => bridge.placeOutput(s.id, s.displayId), 900);
+    }
+    setStatus(`${s.name} · ${t('ledOn')}`, 'ok');
+    setTimeout(refreshOutputStatus, 700);
+    setTimeout(refreshOutputStatus, 1800);
+  }
+
+  async function closeLed(screenId) {
+    const s = state.screens.find((x) => sameId(x.id, screenId));
+    if (!s) return;
+    s.enabled = false;
+    s.testPattern = false;
+    renderOutputs(); renderScreenBar(); renderConnect();
+    await flushSave();
+    if (bridge && bridge.closeOutput) bridge.closeOutput(s.id);
+    setStatus(`${s.name} · ${t('ledOff')}`, 'warn');
+    setTimeout(refreshOutputStatus, 400);
+  }
+
+  function toggleLed(screenId) {
+    const s = state.screens.find((x) => sameId(x.id, screenId));
+    if (!s) return;
+    if (s.enabled) closeLed(s.id);
+    else openLed(s.id);
+  }
+
+  function setTestPattern(screenId, on) {
+    const s = state.screens.find((x) => sameId(x.id, screenId));
+    if (!s) return;
+    s.testPattern = !!on;
+    persist();
+    renderOutputs();
+    setStatus(`${s.name} · ${on ? t('testPatternOn') : t('testPatternOff')}`, 'ok');
+  }
+
+  function renderConnect() {
+    if (!state) return;
+    const anyLive = state.screens.some((s) => outputStateOf(s) === 'live');
+    const btn = $('#btnConnect');
+    if (btn) {
+      btn.classList.toggle('on', anyLive);
+      const dot = btn.querySelector('.conn-dot');
+      if (dot) dot.className = `conn-dot ${anyLive ? 'ok' : 'warn'}`;
+      const label = btn.querySelector('#connectLabel');
+      if (label) label.textContent = anyLive ? t('connected') : t('connectLed');
+      btn.title = anyLive ? t('connected') : t('connectLed');
+    }
+    const nudge = $('#connectNudge');
+    if (nudge) nudge.hidden = anyLive || nudgeHidden;
+    if (wiz) renderWizard();
+  }
+
+  function bindConnect() {
+    const btn = $('#btnConnect');
+    if (btn) btn.addEventListener('click', () => openConnectWizard());
+    const go = $('#nudgeConnect');
+    if (go) go.addEventListener('click', () => openConnectWizard());
+    const hide = $('#nudgeHide');
+    if (hide) hide.addEventListener('click', () => { nudgeHidden = true; renderConnect(); });
+    renderConnect();
+  }
+
+  /* --------------------------------------------------------------- wizard */
+  function wizardScreen() {
+    if (!wiz || !state) return null;
+    return state.screens.find((x) => sameId(x.id, wiz.screenId)) || state.screens[0] || null;
+  }
+
+  function ensureScreenForWizard() {
+    if (state.screens.length) return state.screens[0];
+    const target = displays.find((d) => !d.primary) || displays[0] || null;
+    const created = makeScreen(target);
+    state.screens.push(created);
+    persist();
+    return created;
+  }
+
+  function openConnectWizard() {
+    if (!state) return;
+    const s = ensureScreenForWizard();
+    wiz = { step: 1, screenId: s.id, showHelp: false };
+    selectedOutputId = s.id;
+    if (!state.settings.connectSeen) {
+      state.settings.connectSeen = true;
+      persist();
+    }
+    renderWizard();
+  }
+
+  function closeWizard() {
+    const s = wizardScreen();
+    if (s && s.testPattern) {
+      s.testPattern = false;
+      persist();
+    }
+    wiz = null;
+    const wrap = $('#ledWizard');
+    if (wrap) wrap.remove();
+    renderOutputs();
+    renderScreenBar();
+    renderConnect();
+  }
+
+  function wizDots(step) {
+    return `<div class="wiz-dots">${[1, 2, 3]
+      .map((n) => `<i class="${n === step ? 'on' : n < step ? 'done' : ''}">${n}</i>`)
+      .join('')}</div>`;
+  }
+
+  function wizStepDisplays(s) {
+    const many = displays.length > 1;
+    const cards = displays
+      .map((d, i) => `
+        <button class="wiz-display ${sameId(d.id, s.displayId) ? 'on' : ''}" data-wiz="pick" data-display="${d.id}">
+          <b>${t('display')} ${i + 1}</b>
+          <span>${d.size || ''}</span>
+          <em>${d.primary ? t('wizPrimary') : t('wizSecondary')}</em>
+        </button>`)
+      .join('');
+    return `
+      ${wizDots(1)}
+      <h3>${t('wizStep1Title')}</h3>
+      <p class="wiz-hint">${t('wizStep1Hint')}</p>
+      <div class="wiz-displays">${cards || `<p class="hint">${t('singleDisplay')}</p>`}</div>
+      ${many ? '' : `
+      <div class="wiz-warn">
+        <b>${t('wizExtendTitle')}</b>
+        <ul>
+          <li>${t('wizExtendWin')}</li>
+          <li>${t('wizExtendMac')}</li>
+          <li>${t('wizExtendHw')}</li>
+        </ul>
+      </div>`}
+      <div class="wiz-foot-note">${t('displaysFound', { n: displays.length })}</div>`;
+  }
+
+  function wizStepSize(s) {
+    const preset = CONTENT_PRESETS.includes(`${s.contentW}x${s.contentH}`) ? `${s.contentW}x${s.contentH}` : 'custom';
+    const displayOpts = displays
+      .map((d, i) => `<option value="${d.id}" ${sameId(d.id, s.displayId) ? 'selected' : ''}>${t('display')} ${i + 1} · ${d.size || ''}${d.primary ? ' *' : ''}</option>`)
+      .join('');
+    return `
+      ${wizDots(2)}
+      <h3>${t('wizStep2Title')}</h3>
+      <p class="wiz-hint">${t('wizStep2Hint')}</p>
+      <div class="row"><label>${t('display')}</label><select data-wiz="display">${displayOpts}</select></div>
+      <div class="row"><label>${t('content')}</label>
+        <select data-wiz="preset">
+          ${CONTENT_PRESETS.map((p) => `<option value="${p}" ${p === preset ? 'selected' : ''}>${p === 'custom' ? t('custom') : p.replace('x', ' x ')}</option>`).join('')}
+        </select>
+      </div>
+      <div class="row"><label>W / H</label>
+        <div class="wiz-wh">
+          <input type="number" data-wiz="cw" value="${s.contentW}" min="8" max="16384" />
+          <input type="number" data-wiz="ch" value="${s.contentH}" min="8" max="8192" />
+        </div>
+      </div>
+      <div class="row"><label>${t('scaling')}</label>
+        <select data-wiz="scaling">
+          <option value="fit" ${s.scaling === 'fit' ? 'selected' : ''}>${t('fit')}</option>
+          <option value="fill" ${s.scaling !== 'fit' && s.scaling !== 'stretch' && s.scaling !== 'pixel' ? 'selected' : ''}>${t('fill')}</option>
+          <option value="stretch" ${s.scaling === 'stretch' ? 'selected' : ''}>${t('stretch')}</option>
+        </select>
+      </div>`;
+  }
+
+  function wizStepPower(s) {
+    const st = outputStateOf(s);
+    const live = st === 'live';
+    const help = wiz.showHelp ? `
+      <div class="wiz-help">
+        <b>${t('wizCheckTitle')}</b>
+        <ol>
+          <li>${t('wizCheck1')}</li>
+          <li>${t('wizCheck2')}</li>
+          <li>${t('wizCheck3')}</li>
+          <li>${t('wizCheck4')}</li>
+          <li>${t('wizCheck5')}</li>
+        </ol>
+        <div class="wiz-diag">
+          <div class="wiz-diag-head">
+            <b>${t('wizDiag')}</b>
+            <button class="btn mini ghost" data-wiz="copy">${t('wizCopy')}</button>
+          </div>
+          <pre>${escapeHtml(diagText())}</pre>
+        </div>
+      </div>` : '';
+    return `
+      ${wizDots(3)}
+      <h3>${t('wizStep3Title')}</h3>
+      <p class="wiz-hint">${t('wizStep3Hint')}</p>
+      <div class="wiz-power">
+        <button class="btn ${live ? 'ghost' : 'primary'} wiz-go" data-wiz="power">
+          <svg class="ico"><use href="#${live ? 'i-target' : 'i-monitor'}"/></svg>
+          <span>${live ? (s.testPattern ? t('wizPatternOff') : t('wizPattern')) : t('wizOnLed')}</span>
+        </button>
+        <span class="wiz-state ${st}">${statusLine(s)}</span>
+      </div>
+      ${live ? `
+      <div class="wiz-verify">
+        <b>${t('wizAlignedQ')}</b>
+        <div class="wiz-verify-btns">
+          <button class="btn primary" data-wiz="yes">${t('wizYes')}</button>
+          <button class="btn ghost" data-wiz="no">${t('wizNo')}</button>
+        </div>
+      </div>` : ''}
+      ${help}`;
+  }
+
+  function diagText() {
+    const s = wizardScreen() || {};
+    const o = outputStatus.get(s.id) || {};
+    const vi = state.lang === 'vi';
+    return [
+      `LumenWall ${(appInfo && appInfo.version) || '-'} - platform ${(bridge && bridge.platform) || 'browser'}`,
+      `electron ${(bridge && bridge.versions && bridge.versions.electron) || '-'} - chrome ${(bridge && bridge.versions && bridge.versions.chrome) || '-'}`,
+      `${vi ? 'man hinh' : 'displays'}: ${displays.length}`,
+      ...displays.map((d, i) => `  #${i + 1} ${d.size || ''} scale ${d.scaleFactor || 1}${d.primary ? ' (primary)' : ''} ${d.label || ''}`.trimEnd()),
+      `screen ${s.name || '-'}: content ${s.contentW}x${s.contentH} scaling ${s.scaling} enabled ${!!s.enabled} pattern ${!!s.testPattern}`,
+      `output window: ${o.open ? `open - display ${o.displayId} - fullscreen ${!!o.fullscreen}` : 'closed'}`,
+      `state: ${(appInfo && appInfo.statePath) || 'localStorage'}`
+    ].join('\n');
+  }
+
+  function renderWizard() {
+    if (!wiz) return;
+    const s = wizardScreen();
+    if (!s) { closeWizard(); return; }
+    let wrap = $('#ledWizard');
+    if (!wrap) {
+      wrap = document.createElement('div');
+      wrap.className = 'modal-wrap';
+      wrap.id = 'ledWizard';
+      document.body.appendChild(wrap);
+      wrap.addEventListener('click', (e) => { if (e.target === wrap) closeWizard(); });
+    }
+    const body =
+      wiz.step === 1 ? wizStepDisplays(s) :
+      wiz.step === 2 ? wizStepSize(s) :
+      wizStepPower(s);
+    const back = `<button class="btn ghost" data-wiz="back">${t('wizBack')}</button>`;
+    const next = wiz.step < 3
+      ? `<button class="btn primary" data-wiz="next">${t('wizNext')}</button>`
+      : `<button class="btn primary" data-wiz="done">${t('wizDone')}</button>`;
+    wrap.innerHTML = `
+      <div class="modal led-wiz">
+        <div class="wiz-head">
+          <svg class="ico"><use href="#i-monitor"/></svg>
+          <h3>${t('connectLed')}</h3>
+          <div class="spacer"></div>
+          <button class="btn mini ghost" data-wiz="dismiss">✕</button>
+        </div>
+        <div class="modal-body">${body}</div>
+        <div class="modal-actions">
+          ${wiz.step > 1 ? back : `<button class="btn ghost" data-wiz="dismiss">${t('cancel')}</button>`}
+          ${next}
+        </div>
+      </div>`;
+
+    wrap.querySelectorAll('[data-wiz]').forEach((el) => {
+      el.addEventListener('click', () => onWizardAction(el));
+    });
+    wrap.querySelectorAll('[data-wiz="display"],[data-wiz="preset"],[data-wiz="scaling"]')
+      .forEach((el) => el.addEventListener('change', () => onWizardField(el)));
+    wrap.querySelectorAll('[data-wiz="cw"],[data-wiz="ch"]')
+      .forEach((el) => {
+        el.addEventListener('change', () => onWizardField(el));
+        el.addEventListener('input', () => onWizardField(el));
+      });
+  }
+
+  function onWizardField(el) {
+    const s = wizardScreen();
+    if (!s) return;
+    const key = el.dataset.wiz;
+    const val = el.value;
+    if (key === 'display') s.displayId = Number(val) || val;
+    else if (key === 'preset') {
+      if (val !== 'custom') {
+        const parts = val.split('x').map(Number);
+        s.contentW = parts[0];
+        s.contentH = parts[1];
+      }
+    } else if (key === 'cw') s.contentW = Math.max(8, Number(val) || 8);
+    else if (key === 'ch') s.contentH = Math.max(8, Number(val) || 8);
+    else if (key === 'scaling') s.scaling = val;
+    persist();
+  }
+
+  async function onWizardAction(el) {
+    const act = el.dataset.wiz;
+    const s = wizardScreen();
+    if (!s && act !== 'dismiss') return;
+    if (act === 'dismiss') { closeWizard(); return; }
+    if (act === 'done') { closeWizard(); return; }
+    if (act === 'back') { wiz.step = Math.max(1, wiz.step - 1); renderWizard(); return; }
+    if (act === 'next') {
+      wiz.step = Math.min(3, wiz.step + 1);
+      renderWizard();
+      if (wiz.step === 3) {
+        s.testPattern = true;
+        await openLed(s.id);
+      }
+      return;
+    }
+    if (act === 'pick') {
+      s.displayId = Number(el.dataset.display) || el.dataset.display;
+      persist();
+      renderWizard();
+      return;
+    }
+    if (act === 'power') {
+      if (outputStateOf(s) === 'live') setTestPattern(s.id, !s.testPattern);
+      else {
+        s.testPattern = true;
+        await openLed(s.id);
+      }
+      renderWizard();
+      return;
+    }
+    if (act === 'yes') {
+      s.testPattern = false;
+      persist();
+      closeWizard();
+      toast(t('wizConnectedToast'));
+      return;
+    }
+    if (act === 'no') { wiz.showHelp = true; renderWizard(); return; }
+    if (act === 'copy') {
+      const text = diagText();
+      try {
+        if (navigator.clipboard && navigator.clipboard.writeText) await navigator.clipboard.writeText(text);
+        toast(t('wizCopied'));
+      } catch (e) {
+        toast(text.split('\n')[0]);
+      }
+    }
+  }
+
+  document.addEventListener('keydown', (e) => {
+    if (e.key === 'Escape' && wiz) closeWizard();
+  });
+
   /* ------------------------------------------------------------------ *
    * Persistence
    * ------------------------------------------------------------------ */
+
   /* --------------------------------------------------- on-air safety tools */
   function renderSafety() {
     const lockBtn = $('#btnDeskLock');
@@ -640,6 +1113,7 @@
     renderInspector();
     renderHeader();
     renderStatus();
+    renderConnect();
     renderPvw();
     renderMultiview();
     renderMedia();
@@ -688,74 +1162,91 @@
 
   function outputCard(s) {
     const on = !!s.enabled;
+    const st = outputStateOf(s);
     const selected = s.id === selectedOutputId;
+    const adv = advOpen.has(s.id);
     const preset = CONTENT_PRESETS.includes(`${s.contentW}x${s.contentH}`) ? `${s.contentW}x${s.contentH}` : 'custom';
-    const displayOpts = displays.map((d) => {
-      const label = `${d.label} · ${d.size}${d.primary ? ' ★' : ''}`;
-      return `<option value="${d.id}" ${d.id === s.displayId ? 'selected' : ''}>${escapeHtml(label)}</option>`;
+    const displayOpts = displays.map((d, i) => {
+      const label = `${t('display')} ${i + 1} · ${d.size || ''}${d.primary ? ' *' : ''}`;
+      return `<option value="${d.id}" ${sameId(d.id, s.displayId) ? 'selected' : ''}>${escapeHtml(label)}</option>`;
     }).join('');
     const sceneOpts = [`<option value="" ${s.sceneMode === 'program' ? 'selected' : ''}>${t('followProgram')}</option>`]
       .concat(state.scenes.map((sc) => `<option value="${sc.id}" ${s.sceneMode === 'scene' && s.sceneId === sc.id ? 'selected' : ''}>${escapeHtml(sc.name)}</option>`))
       .join('');
     const net = s.network || {};
     return `
-      <div class="output-card ${on ? 'on' : ''} ${selected ? 'selected' : ''}" data-output="${s.id}">
+      <div class="output-card ${on ? 'on' : ''} ${st === 'live' ? 'live' : ''} ${selected ? 'selected' : ''}" data-output="${s.id}">
         <div class="oc-head">
           <span class="dot"></span>
           <input class="oc-name" data-act="name" value="${escapeHtml(s.name)}" spellcheck="false" />
           <button class="btn mini ${on ? 'primary' : 'ghost'}" data-act="toggle">${on ? 'ON' : 'OFF'}</button>
         </div>
-        <div class="row"><label>${t('display')}</label>
-          <select data-act="display">${displayOpts}</select>
+        <div class="oc-status ${st}"><span class="oc-status-dot"></span>${escapeHtml(statusLine(s))}</div>
+        <div class="oc-quick">
+          <button class="btn mini ghost" data-act="wiz">
+            <svg class="ico"><use href="#i-monitor"/></svg><span>${t('connectLed')}</span>
+          </button>
+          <button class="btn mini ghost ${s.testPattern ? 'active' : ''}" data-act="test">
+            <svg class="ico"><use href="#i-target"/></svg><span>${t('testPattern')}</span>
+          </button>
         </div>
-        <div class="row"><label>${t('content')}</label>
-          <select data-act="preset">
-            ${CONTENT_PRESETS.map((p) => `<option value="${p}" ${p === preset ? 'selected' : ''}>${p === 'custom' ? t('custom') : p.replace('x', ' × ')}</option>`).join('')}
-          </select>
-        </div>
-        ${preset === 'custom' ? `
-        <div class="row"><label>W / H</label>
-          <div style="display:flex;gap:6px">
-            <input type="number" data-act="cw" value="${s.contentW}" min="8" max="16384" />
-            <input type="number" data-act="ch" value="${s.contentH}" min="8" max="8192" />
+        <button class="oc-more" data-act="adv">
+          <span>${t('advanced')}</span>
+          <svg class="ico"><use href="#${adv ? 'i-up' : 'i-down'}"/></svg>
+        </button>
+        <div class="oc-adv" ${adv ? '' : 'hidden'}>
+          <div class="row"><label>${t('display')}</label>
+            <select data-act="display">${displayOpts}</select>
           </div>
-        </div>` : ''}
-        <div class="row"><label>${t('scaling')}</label>
-          <select data-act="scaling">
-            <option value="fit" ${s.scaling === 'fit' ? 'selected' : ''}>${t('fit')}</option>
-            <option value="fill" ${s.scaling === 'fill' || s.scaling === 'cover' ? 'selected' : ''}>${t('fill')}</option>
-            <option value="stretch" ${s.scaling === 'stretch' ? 'selected' : ''}>${t('stretch')}</option>
-            <option value="pixel" ${s.scaling === 'pixel' ? 'selected' : ''}>${t('pixelPerfect')}</option>
-          </select>
-        </div>
-        <div class="row"><label>${t('scene')}</label>
-          <select data-act="scene">${sceneOpts}</select>
-        </div>
-        <div class="row"><label>${t('brightness')}</label>
-          <input type="range" data-act="brightness" min="0" max="1" step="0.01" value="${s.brightness}" />
-        </div>
-        <div class="oc-actions">
-          <button class="btn mini" data-act="identify"><svg class="ico"><use href="#i-target"/></svg>${t('identify')}</button>
-          <button class="btn mini" data-act="net"><svg class="ico"><use href="#i-globe"/></svg>${t('networkOutput')}</button>
-        </div>
-        <div class="net-panel" data-net="${s.id}" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--orange-200)">
-          <label class="check"><input type="checkbox" data-net-act="enabled" ${net.enabled ? 'checked' : ''}/><span>${t('netEnable')}</span></label>
-          <div class="row"><label>${t('protocol')}</label>
-            <select data-net-act="protocol">
-              <option value="ddp" ${net.protocol === 'ddp' ? 'selected' : ''}>DDP</option>
-              <option value="artnet" ${net.protocol === 'artnet' ? 'selected' : ''}>Art-Net</option>
+          <div class="row"><label>${t('content')}</label>
+            <select data-act="preset">
+              ${CONTENT_PRESETS.map((p) => `<option value="${p}" ${p === preset ? 'selected' : ''}>${p === 'custom' ? t('custom') : p.replace('x', ' x ')}</option>`).join('')}
             </select>
           </div>
-          <div class="row"><label>${t('host')}</label><input type="text" data-net-act="host" value="${escapeHtml(net.host || '')}" /></div>
-          <div class="row"><label>${t('port')}</label><input type="number" data-net-act="port" value="${net.port || 4048}" /></div>
-          <div class="row"><label>${t('netSize')}</label>
+          ${preset === 'custom' ? `
+          <div class="row"><label>W / H</label>
             <div style="display:flex;gap:6px">
-              <input type="number" data-net-act="width" value="${net.width}" min="8" max="1024" />
-              <input type="number" data-net-act="height" value="${net.height}" min="8" max="1024" />
+              <input type="number" data-act="cw" value="${s.contentW}" min="8" max="16384" />
+              <input type="number" data-act="ch" value="${s.contentH}" min="8" max="8192" />
             </div>
+          </div>` : ''}
+          <div class="row"><label>${t('scaling')}</label>
+            <select data-act="scaling">
+              <option value="fit" ${s.scaling === 'fit' ? 'selected' : ''}>${t('fit')}</option>
+              <option value="fill" ${s.scaling === 'fill' || s.scaling === 'cover' ? 'selected' : ''}>${t('fill')}</option>
+              <option value="stretch" ${s.scaling === 'stretch' ? 'selected' : ''}>${t('stretch')}</option>
+              <option value="pixel" ${s.scaling === 'pixel' ? 'selected' : ''}>${t('pixelPerfect')}</option>
+            </select>
           </div>
-          <div class="row"><label>${t('netFps')}</label><input type="number" data-net-act="fps" value="${net.fps}" min="1" max="60" /></div>
-          <p class="hint">${t('netHint')}</p>
+          <div class="row"><label>${t('scene')}</label>
+            <select data-act="scene">${sceneOpts}</select>
+          </div>
+          <div class="row"><label>${t('brightness')}</label>
+            <input type="range" data-act="brightness" min="0" max="1" step="0.01" value="${s.brightness}" />
+          </div>
+          <div class="oc-actions">
+            <button class="btn mini" data-act="identify"><svg class="ico"><use href="#i-target"/></svg>${t('identify')}</button>
+            <button class="btn mini" data-act="net"><svg class="ico"><use href="#i-globe"/></svg>${t('networkOutput')}</button>
+          </div>
+          <div class="net-panel" data-net="${s.id}" style="display:none;margin-top:8px;padding-top:8px;border-top:1px dashed var(--orange-200)">
+            <label class="check"><input type="checkbox" data-net-act="enabled" ${net.enabled ? 'checked' : ''}/><span>${t('netEnable')}</span></label>
+            <div class="row"><label>${t('protocol')}</label>
+              <select data-net-act="protocol">
+                <option value="ddp" ${net.protocol === 'ddp' ? 'selected' : ''}>DDP</option>
+                <option value="artnet" ${net.protocol === 'artnet' ? 'selected' : ''}>Art-Net</option>
+              </select>
+            </div>
+            <div class="row"><label>${t('host')}</label><input type="text" data-net-act="host" value="${escapeHtml(net.host || '')}" /></div>
+            <div class="row"><label>${t('port')}</label><input type="number" data-net-act="port" value="${net.port || 4048}" /></div>
+            <div class="row"><label>${t('netSize')}</label>
+              <div style="display:flex;gap:6px">
+                <input type="number" data-net-act="width" value="${net.width}" min="8" max="1024" />
+                <input type="number" data-net-act="height" value="${net.height}" min="8" max="1024" />
+              </div>
+            </div>
+            <div class="row"><label>${t('netFps')}</label><input type="number" data-net-act="fps" value="${net.fps}" min="1" max="60" /></div>
+            <p class="hint">${t('netHint')}</p>
+          </div>
         </div>
       </div>`;
   }
@@ -775,10 +1266,15 @@
         return;
       }
       if (act.act === 'toggle') {
-        s.enabled = !s.enabled;
-        persist();
+        toggleLed(s.id);
+      } else if (act.act === 'test') {
+        setTestPattern(s.id, !s.testPattern);
+      } else if (act.act === 'wiz') {
+        openConnectWizard();
+      } else if (act.act === 'adv') {
+        if (advOpen.has(s.id)) advOpen.delete(s.id);
+        else advOpen.add(s.id);
         renderOutputs();
-        toast(`${s.name} ${s.enabled ? 'ON' : 'OFF'}`);
       } else if (act.act === 'identify') {
         if (bridge) bridge.identify(s.id);
         toast(`${t('identify')}: ${s.name}`);
@@ -1430,12 +1926,8 @@
         const card = btn.closest('[data-screen-row]');
         const screen = state.screens.find((x) => x.id === card.dataset.screenRow);
         if (!screen) return;
-        screen.enabled = !screen.enabled;
-        persist();
-        renderOutputs();
-        renderScreenBar();
+        toggleLed(screen.id);
         syncPreview(false);
-        setStatus(`${screen.name}: ${screen.enabled ? 'ON' : 'OFF'}`, 'ok');
       });
       row.addEventListener('change', (e) => {
         const layoutSel = e.target.closest('[data-screen-act="layout"]');

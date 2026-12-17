@@ -116,12 +116,22 @@ function ensureOutputWindow(screenState) {
         /* some window managers refuse, window mode still works */
       }
     }
+    broadcastOutputStatus();
   });
-  win.on('closed', () => outputWindows.delete(screenState.id));
+  win.on('closed', () => {
+    outputWindows.delete(screenState.id);
+    broadcastOutputStatus();
+  });
+  win.on('move', broadcastOutputStatus);
+  win.on('resize', broadcastOutputStatus);
+  win.on('enter-full-screen', broadcastOutputStatus);
+  win.on('leave-full-screen', broadcastOutputStatus);
   win.webContents.on('did-finish-load', () => {
     win.webContents.send('state:push', lastState);
+    broadcastOutputStatus();
   });
   outputWindows.set(screenState.id, win);
+  broadcastOutputStatus();
   return win;
 }
 
@@ -130,6 +140,53 @@ function closeAllOutputs() {
     if (win && !win.isDestroyed()) win.destroy();
   });
   outputWindows.clear();
+}
+
+/* ---------------------------------------------------------- output status *
+ * The control surface needs to know the truth: is the LED window really open,
+ * and which display is it sitting on? Everything below keeps that answer live.
+ */
+function displayOfBounds(bounds) {
+  if (!bounds) return null;
+  const cx = bounds.x + bounds.width / 2;
+  const cy = bounds.y + bounds.height / 2;
+  const list = screen.getAllDisplays();
+  return (
+    list.find(
+      (d) =>
+        cx >= d.bounds.x && cx < d.bounds.x + d.bounds.width &&
+        cy >= d.bounds.y && cy < d.bounds.y + d.bounds.height
+    ) || null
+  );
+}
+
+function outputSnapshot() {
+  const shots = [];
+  outputWindows.forEach((win, screenId) => {
+    if (!win || win.isDestroyed()) {
+      shots.push({ screenId, open: false });
+      return;
+    }
+    const bounds = win.getBounds();
+    const display = displayOfBounds(bounds);
+    shots.push({
+      screenId,
+      open: true,
+      fullscreen: win.isFullScreen(),
+      bounds,
+      displayId: display ? display.id : null,
+      displayLabel: display ? display.label || '' : '',
+      displaySize: display ? `${display.size.width}×${display.size.height}` : '',
+      visible: win.isVisible()
+    });
+  });
+  return shots;
+}
+
+function broadcastOutputStatus() {
+  if (controlWindow && !controlWindow.isDestroyed()) {
+    controlWindow.webContents.send('output:status', outputSnapshot());
+  }
 }
 
 function syncOutputs(state, { onlyOpen = false } = {}) {
@@ -156,6 +213,7 @@ function syncOutputs(state, { onlyOpen = false } = {}) {
     powerSaveBlocker.stop(blocker);
     blocker = null;
   }
+  broadcastOutputStatus();
 }
 
 function broadcastDisplays() {
@@ -214,6 +272,37 @@ ipcMain.handle('app:info', () => ({
 }));
 
 ipcMain.handle('remote:info', () => remote.info());
+ipcMain.handle('output:status:get', () => outputSnapshot());
+
+// park an output window on another display without restarting anything
+ipcMain.on('output:place', (_e, payload) => {
+  const screenId = payload && payload.screenId;
+  const displayId = payload && payload.displayId;
+  const win = outputWindows.get(screenId);
+  const display = displayById(displayId);
+  if (!win || win.isDestroyed() || !display) return;
+  const manyDisplays = screen.getAllDisplays().length > 1;
+  try {
+    win.setFullScreen(false);
+  } catch (e) {
+    /* ignore */
+  }
+  win.setBounds({
+    x: display.bounds.x,
+    y: display.bounds.y,
+    width: display.bounds.width,
+    height: display.bounds.height
+  });
+  win.show();
+  if (manyDisplays) {
+    try {
+      win.setFullScreen(true);
+    } catch (e) {
+      /* some window managers refuse, window mode still works */
+    }
+  }
+  broadcastOutputStatus();
+});
 
 // used by the activation screen when WebCrypto is unavailable
 ipcMain.on('output:identify', (_e, screenId) => {
@@ -391,6 +480,9 @@ app.whenReady().then(() => {
 
   lastState = store.read();
   createControlWindow();
+
+  // a show that was live when the app was closed comes straight back up
+  if (lastState) syncOutputs(lastState, { onlyOpen: true });
 
   // start the phone remote if the saved show had it enabled
   if (lastState) applyRemoteConfig(lastState);

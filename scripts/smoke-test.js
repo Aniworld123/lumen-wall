@@ -448,6 +448,69 @@ async function testControl() {
   await sleep(60);
   check('output toggles on', !!doc.querySelector('#outputList .output-card.on'));
 
+  /* -------------------------------------------------- LED connect wizard */
+  const click = (el) => el && el.dispatchEvent(new window.MouseEvent('click', { bubbles: true }));
+  const connectBtn = doc.getElementById('btnConnect');
+  check('topbar exposes a connect button', !!connectBtn);
+  check('connect reminder element exists', !!doc.getElementById('connectNudge'));
+  check('reminder hides itself once the LED is live', doc.getElementById('connectNudge').hidden === true);
+  check('output card reports the wall state', !!doc.querySelector('#outputList .oc-status'));
+
+  click(connectBtn);
+  await sleep(80);
+  let wizWrap = doc.getElementById('ledWizard');
+  check('connect wizard opens', !!wizWrap);
+  check('wizard starts on step 1 with the detected displays',
+    !!wizWrap && !!wizWrap.querySelector('.wiz-dots i.on') && wizWrap.querySelectorAll('.wiz-display').length >= 1,
+    wizWrap ? `${wizWrap.querySelectorAll('.wiz-display').length} displays` : 'missing');
+
+  click(wizWrap.querySelector('[data-wiz="next"]'));
+  await sleep(80);
+  check('wizard step 2 offers the wall size', !!wizWrap.querySelector('[data-wiz="preset"]'));
+  const wizPreset = wizWrap.querySelector('[data-wiz="preset"]');
+  wizPreset.value = '1280x720';
+  wizPreset.dispatchEvent(new window.Event('change', { bubbles: true }));
+  await sleep(60);
+  check('wizard size preset writes the screen',
+    window.LW.control.state.screens[0].contentW === 1280 && window.LW.control.state.screens[0].contentH === 720,
+    `${window.LW.control.state.screens[0].contentW}x${window.LW.control.state.screens[0].contentH}`);
+
+  click(wizWrap.querySelector('[data-wiz="next"]'));
+  await sleep(150);
+  const wizScreen = window.LW.control.state.screens[0];
+  check('wizard step 3 turns the LED on with the pattern',
+    wizScreen.enabled === true && wizScreen.testPattern === true,
+    `enabled=${wizScreen.enabled} pattern=${wizScreen.testPattern}`);
+  check('wizard asks whether the pattern is visible', !!wizWrap.querySelector('[data-wiz="yes"]'));
+
+  click(wizWrap.querySelector('[data-wiz="no"]'));
+  await sleep(80);
+  const wizHelp = wizWrap.querySelector('.wiz-help');
+  check('nothing-visible opens the checklist', !!wizHelp && wizHelp.querySelectorAll('li').length >= 4,
+    wizHelp ? `${wizHelp.querySelectorAll('li').length} steps` : 'missing');
+  check('checklist carries diagnostics',
+    !!wizHelp && !!wizHelp.querySelector('.wiz-diag pre') && wizHelp.querySelector('.wiz-diag pre').textContent.length > 40);
+
+  click(wizWrap.querySelector('[data-wiz="yes"]'));
+  await sleep(120);
+  check('confirming closes the wizard', !doc.getElementById('ledWizard'));
+  check('confirming leaves the show on the wall',
+    window.LW.control.state.screens[0].enabled === true && window.LW.control.state.screens[0].testPattern === false);
+  check('connect button turns live', doc.getElementById('btnConnect').classList.contains('on'));
+
+  // the technical rows stay folded until the operator asks for them
+  check('advanced output rows are folded by default', !!doc.querySelector('#outputList .oc-adv[hidden]'));
+  click(doc.querySelector('#outputList [data-act="adv"]'));
+  await sleep(60);
+  check('advanced output rows open on demand', !!doc.querySelector('#outputList .oc-adv:not([hidden])'));
+
+  click(doc.querySelector('#outputList [data-act="test"]'));
+  await sleep(60);
+  check('test pattern button flags the screen', window.LW.control.state.screens[0].testPattern === true);
+  click(doc.querySelector('#outputList [data-act="test"]'));
+  await sleep(40);
+  check('test pattern button clears again', window.LW.control.state.screens[0].testPattern === false);
+
   // let the animation loop run a few frames
   await sleep(200);
   check('preview canvas sized', doc.getElementById('preview').width > 0, `${doc.getElementById('preview').width}px`);
@@ -490,15 +553,18 @@ async function testOutput() {
       scaling: 'fit',
       sceneMode: 'program',
       brightness: 0.8,
+      testPattern: true,
       network: { enabled: false }
     }]
   };
 
+  let identifyCb = null;
   window.lw = {
     getState: () => Promise.resolve(state),
     onState: () => {},
     onDisplays: () => {},
     onRole: () => {},
+    onIdentify: (cb) => { identifyCb = cb; },
     setFullscreen: () => {},
     netFrame: () => {}
   };
@@ -516,6 +582,24 @@ async function testOutput() {
   const canvas = window.document.getElementById('stage');
   check('output canvas uses content resolution', canvas.width === 1280 && canvas.height === 720, `${canvas.width}x${canvas.height}`);
   check('output canvas is laid out', !!canvas.style.width && canvas.style.width !== '0px', canvas.style.width);
+
+  // LED alignment pattern + "which screen is this?" flash
+  const patternEl = window.document.getElementById('testPattern');
+  check('LED shows the alignment pattern when asked', !!patternEl && !patternEl.classList.contains('hidden'),
+    patternEl ? patternEl.className : 'missing');
+  const tpNameEl = window.document.getElementById('tpName');
+  check('pattern names the screen', !!tpNameEl && tpNameEl.textContent === 'Wall A', tpNameEl ? tpNameEl.textContent : 'missing');
+  const tpMetaEl = window.document.getElementById('tpMeta');
+  check('pattern reports the wall size', !!tpMetaEl && /1280\s*×\s*720/.test(tpMetaEl.textContent),
+    tpMetaEl ? tpMetaEl.textContent : 'missing');
+  check('identify channel is wired', typeof identifyCb === 'function');
+  if (identifyCb) {
+    identifyCb();
+    await sleep(30);
+    check('identify flashes the screen name',
+      !window.document.getElementById('identify').classList.contains('hidden') &&
+      window.document.getElementById('identifyLabel').textContent === 'Wall A');
+  }
 
   dom.window.close();
   return null;

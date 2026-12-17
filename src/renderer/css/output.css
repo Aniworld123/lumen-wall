@@ -64,3 +64,49 @@ html, body {
 }
 
 #badge.hidden { display: none; }
+
+/* -------------------------------------------------- LED test pattern (align) */
+#testPattern { position: fixed; inset: 0; z-index: 6; background: #000; overflow: hidden; }
+#testPattern.hidden { display: none; }
+
+.tp-bars { position: absolute; left: 0; right: 0; top: 0; height: 60%; display: flex; }
+.tp-bars i { flex: 1; }
+.tp-bars i:nth-child(1) { background: #ffffff; }
+.tp-bars i:nth-child(2) { background: #ffe600; }
+.tp-bars i:nth-child(3) { background: #00e5ff; }
+.tp-bars i:nth-child(4) { background: #00d43a; }
+.tp-bars i:nth-child(5) { background: #ff00e0; }
+.tp-bars i:nth-child(6) { background: #ff1a1a; }
+.tp-bars i:nth-child(7) { background: #1a2bff; }
+.tp-bars i:nth-child(8) { background: #0a0a0a; }
+
+.tp-steps { position: absolute; left: 0; right: 0; top: 60%; height: 26%; display: flex; }
+.tp-steps i { flex: 1; }
+.tp-steps i:nth-child(1) { background: #101010; }
+.tp-steps i:nth-child(2) { background: #2c2c2c; }
+.tp-steps i:nth-child(3) { background: #505050; }
+.tp-steps i:nth-child(4) { background: #7c7c7c; }
+.tp-steps i:nth-child(5) { background: #ababab; }
+.tp-steps i:nth-child(6) { background: #e4e4e4; }
+
+.tp-frame { position: absolute; inset: 2.2vmin; border: 0.55vmin solid rgba(255, 255, 255, 0.9); border-radius: 0.8vmin; }
+.tp-cross {
+  position: absolute; left: 50%; top: 50%; width: 22vmin; height: 22vmin;
+  transform: translate(-50%, -50%);
+  background:
+    linear-gradient(#ff6b00, #ff6b00) center / 100% 0.55vmin no-repeat,
+    linear-gradient(#ff6b00, #ff6b00) center / 0.55vmin 100% no-repeat;
+}
+
+/* a moving bar proves the wall is getting live frames, not a frozen picture */
+.tp-move { position: absolute; top: 0; height: 1vmin; width: 18%; background: #ff6b00; animation: tpSweep 2.6s linear infinite; }
+@keyframes tpSweep { from { left: -18%; } to { left: 100%; } }
+
+.tp-info {
+  position: absolute; left: 0; right: 0; bottom: 0; height: 14%;
+  display: flex; align-items: center; justify-content: center; gap: 1.4vmin;
+  background: #0d0d0d; color: #ffffff;
+  font-size: clamp(13px, 3.2vmin, 64px); font-weight: 800; letter-spacing: 0.01em;
+}
+.tp-name { color: #ff6b00; }
+.tp-sep { opacity: 0.35; }

@@ -14,6 +14,12 @@
   const identifyEl = document.getElementById('identify');
   const identifyLabel = document.getElementById('identifyLabel');
   const badge = document.getElementById('badge');
+  const patternEl = document.getElementById('testPattern');
+  const tpName = document.getElementById('tpName');
+  const tpMeta = document.getElementById('tpMeta');
+  const tpHint = document.getElementById('tpHint');
+  let localPattern = false;
+  let patternTimer = null;
 
   const comp = new window.LW.Compositor(canvas);
   window.LW.outputComp = comp; // exposed for the automated checks
@@ -103,6 +109,7 @@
     setupNetwork();
     updateBadge();
     syncWeb();
+    renderPattern();
   }
 
   function layout(cw, ch, scaling) {
@@ -191,10 +198,40 @@
     netTimer._size = `${w}x${h}`;
   }
 
+  /* ------------------------------------------------- LED alignment pattern *
+   * Painted on the wall so the operator can line the picture up with the
+   * processor and prove that live frames are arriving (the bar keeps moving).
+   */
+  function renderPattern() {
+    if (!patternEl) return;
+    const wanted = localPattern || !!(screen && screen.testPattern);
+    patternEl.classList.toggle('hidden', !wanted);
+    if (!wanted) return;
+    if (tpName) tpName.textContent = screen ? (screen.name || 'LED') : 'LED';
+    if (tpMeta) {
+      const w = Math.round((screen && screen.contentW) || 1920);
+      const h = Math.round((screen && screen.contentH) || 1080);
+      const d = screen && screen.displayId != null ? screen.displayId : '—';
+      tpMeta.textContent = `${w} × ${h}  ·  display ${d}`;
+    }
+    if (tpHint) {
+      const vi = state && state.lang === 'vi';
+      tpHint.textContent = vi ? 'Mẫu căn chỉnh' : 'Align pattern';
+    }
+  }
+  window.LW.renderPattern = renderPattern; // exposed for the automated checks
+
   function showIdentify() {
     identifyLabel.textContent = screen ? (screen.name || 'Output') : 'Output';
     identifyEl.classList.remove('hidden');
     setTimeout(() => identifyEl.classList.add('hidden'), 2200);
+    localPattern = true;
+    renderPattern();
+    if (patternTimer) clearTimeout(patternTimer);
+    patternTimer = setTimeout(() => {
+      localPattern = false;
+      renderPattern();
+    }, 6000);
   }
 
   viewport.addEventListener('dblclick', () => {
@@ -261,6 +298,7 @@
     if (window.lw.onRecordStart) window.lw.onRecordStart(() => startRecording());
     if (window.lw.onRecordStop) window.lw.onRecordStop(() => stopRecording());
     window.lw.onRole(() => {});
+    if (window.lw.onIdentify) window.lw.onIdentify(() => showIdentify());
     window.lw.onDisplays(() => {
       if (state) applyState(state);
     });
