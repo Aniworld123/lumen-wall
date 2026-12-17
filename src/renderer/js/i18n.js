@@ -434,7 +434,15 @@
       wizBack: 'Back',
       wizNext: 'Next',
       wizDone: 'Done',
-      wizConnectedToast: 'LED is on — the show is on the wall'
+      wizConnectedToast: 'LED is on — the show is on the wall',
+      cameraState: 'Camera',
+      cameraInUse: 'Camera in use',
+      cameraReady: 'Camera on standby',
+      cameraOff: 'Camera is off',
+      cameraOffHint: 'Cameras only open while an LED screen is on. Turn a screen on, or tick “Always use the camera” below.',
+      cameraAlways: 'Always use the camera',
+      cameraAlwaysOn: 'The camera stays available',
+      cameraAuto: 'The camera follows the LED screens'
     },
     vi: {
       appName: 'LumenWall',
@@ -866,7 +874,15 @@
       wizBack: 'Quay lại',
       wizNext: 'Tiếp',
       wizDone: 'Xong',
-      wizConnectedToast: 'LED đã lên — hình đã ra màn hình'
+      wizConnectedToast: 'LED đã lên — hình đã ra màn hình',
+      cameraState: 'Camera',
+      cameraInUse: 'Camera đang dùng',
+      cameraReady: 'Camera chờ',
+      cameraOff: 'Camera đang tắt',
+      cameraOffHint: 'Camera chỉ mở khi có màn hình LED đang bật. Hãy bật một màn hình, hoặc tích “Luôn dùng camera” bên dưới.',
+      cameraAlways: 'Luôn dùng camera',
+      cameraAlwaysOn: 'Camera luôn sẵn sàng',
+      cameraAuto: 'Camera đi theo màn hình LED'
     }
   };
 

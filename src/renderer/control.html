@@ -133,13 +133,6 @@
     </div>
   </header>
 
-  <div class="connect-nudge" id="connectNudge" hidden>
-    <svg class="ico"><use href="#i-monitor"/></svg>
-    <span data-nudge-text data-i18n="ledNotConnected">No LED screen is on yet</span>
-    <button class="btn mini primary" id="nudgeConnect" data-i18n="connectLed">Connect LED</button>
-    <button class="btn mini ghost" id="nudgeHide" data-i18n="later">Later</button>
-  </div>
-
   <div class="desk-locked-banner" id="deskLockBanner" hidden>
     <svg class="ico"><use href="#i-shield"/></svg>
     <span data-i18n="deskLocked">Control desk locked — only scenes, TAKE and blackout</span>
@@ -230,9 +223,16 @@
 
     <!-- ------------------------------------------------------------ -->
     <section class="stage-col">
+      <div class="connect-nudge" id="connectNudge" hidden>
+        <svg class="ico"><use href="#i-monitor"/></svg>
+        <span data-nudge-text data-i18n="ledNotConnected">No LED screen is on yet</span>
+        <button class="btn mini primary" id="nudgeConnect" data-i18n="connectLed">Connect LED</button>
+        <button class="btn mini ghost" id="nudgeHide" data-i18n="later">Later</button>
+      </div>
       <div class="stage-toolbar">
         <button class="tag tag-btn" id="previewTag" data-i18n-title="screenSize">1920 × 1080</button>
         <span class="tag soft" id="fpsTag">0 fps</span>
+        <span class="tag cam-chip" id="camChip" hidden>Camera</span>
         <div class="spacer"></div>
         <button class="btn mini ghost" id="btnLayout" data-i18n-title="layoutDual">
           <svg class="ico"><use href="#i-columns" /></svg>

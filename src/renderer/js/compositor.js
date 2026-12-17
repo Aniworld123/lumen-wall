@@ -13,6 +13,84 @@
   const cameraCache = new Map();  // deviceId -> { video, stream, error }
   const matrixCache = new Map();
 
+  /* ------------------------------------------------------- camera manager *
+   * Hardware is opened late and released early: a camera (or a screen capture)
+   * is only started by a compositor that is allowed to capture, and anything
+   * nobody has drawn for a couple of seconds is switched off again. Without
+   * this the webcam light stayed on for as long as the app was open.
+   */
+  const cameraUse = new Map();    // cache key -> last time a frame needed it
+  const cameraRetry = new Map();  // cache key -> do not retry a broken device before this
+  const CAMERA_IDLE_MS = 2600;
+  const CAMERA_RETRY_MS = 5000;
+
+  function stopCameraEntry(entry) {
+    if (!entry) return;
+    try {
+      if (entry.stream && entry.stream.getTracks) entry.stream.getTracks().forEach((t) => t.stop());
+    } catch (e) {
+      /* the device may already be gone */
+    }
+    if (entry.video) {
+      try {
+        entry.video.pause();
+        entry.video.srcObject = null;
+      } catch (e) {
+        /* ignore */
+      }
+    }
+    entry.stream = null;
+    entry.video = null;
+    entry.stopped = true;
+  }
+
+  const cameras = {
+    /** A frame needed this device right now. */
+    interest(key) {
+      cameraUse.set(key || 'default', performance.now());
+    },
+    /** Close one device (it is reopened on the next frame that needs it). */
+    release(key) {
+      const k = key || 'default';
+      stopCameraEntry(cameraCache.get(k));
+      cameraCache.delete(k);
+      cameraUse.delete(k);
+    },
+    /** Close everything - used when the window goes away. */
+    releaseAll() {
+      cameraCache.forEach((entry) => stopCameraEntry(entry));
+      cameraCache.clear();
+      cameraUse.clear();
+      cameraRetry.clear();
+    },
+    /** Close devices nobody drew for a while. Returns how many were closed. */
+    sweep(now) {
+      const t = now == null ? performance.now() : now;
+      let closed = 0;
+      Array.from(cameraCache.keys()).forEach((key) => {
+        const entry = cameraCache.get(key);
+        if (!entry || !entry.stream) return;
+        const used = cameraUse.get(key) || 0;
+        if (t - used > CAMERA_IDLE_MS) {
+          stopCameraEntry(entry);
+          cameraCache.delete(key);
+          closed += 1;
+        }
+      });
+      return closed;
+    },
+    /** What is open right now (used by the control surface + the tests). */
+    status() {
+      return Array.from(cameraCache.entries()).map(([key, entry]) => ({
+        key,
+        live: !!(entry && entry.stream),
+        error: (entry && entry.error) || null
+      }));
+    }
+  };
+  LW.cameras = cameras;
+  if (typeof setInterval === 'function') setInterval(() => cameras.sweep(), 1000);
+
   const clamp = (v, a, b) => Math.min(b, Math.max(a, v));
   const lerp = (a, b, p) => a + (b - a) * p;
   const easeOut = (p) => 1 - Math.pow(1 - p, 3);
@@ -457,9 +535,13 @@
      *   source = 'url'    -> any MJPEG stream (e.g. the bundled NDI bridge,
      *                        IP cameras, ffmpeg restreams)
      */
-    camera(ctx, l, box) {
+    camera(ctx, l, box, now, W, H, comp) {
       const fit = l.fit || 'cover';
       const mirror = !!l.mirror;
+      // thumbnails and multiview cells pass capture:false so opening the app
+      // never switches the webcam on; the control surface only allows capture
+      // while an LED screen is actually on
+      const capture = !comp || !comp.options || comp.options.capture !== false;
       const paint = (source) => {
         if (!source) return;
         ctx.save();
@@ -498,6 +580,13 @@
       // desktop / window capture: a whole laptop screen on the LED
       if (l.source === 'screen') {
         const skey = `screen:${l.screenId || 'primary'}`;
+        if (!capture) {
+          const held = cameraCache.get(skey);
+          if (held && held.video && held.video.readyState >= 2) paint(held.video);
+          else drawPlaceholder(ctx, box, 'SCREEN CAPTURE OFF');
+          return;
+        }
+        cameras.interest(skey);
         let sentry = cameraCache.get(skey);
         if (!sentry) {
           sentry = { video: null, stream: null, error: null };
@@ -532,7 +621,16 @@
       }
 
       const key = l.deviceId || 'default';
+      if (!capture) {
+        drawPlaceholder(ctx, box, 'CAMERA OFF');
+        return;
+      }
+      cameras.interest(key);
       let entry = cameraCache.get(key);
+      if (!entry && performance.now() < (cameraRetry.get(key) || 0)) {
+        drawPlaceholder(ctx, box, 'CAMERA');
+        return;
+      }
       if (!entry) {
         entry = { video: null, stream: null, error: null };
         cameraCache.set(key, entry);
@@ -556,6 +654,10 @@
             })
             .catch((err) => {
               entry.error = err && err.name ? err.name : 'error';
+              // drop the dead entry and back off for a few seconds instead of
+              // hammering the device on every single frame
+              cameraCache.delete(key);
+              cameraRetry.set(key, performance.now() + CAMERA_RETRY_MS);
             });
         } else {
           entry.error = 'unsupported';
@@ -771,7 +873,8 @@
       this.canvas = canvas;
       this.ctx = canvas.getContext('2d', { alpha: false });
       this.scene = null;
-      this.options = { blackout: false, freeze: false, brightness: 1 };
+      // capture:false compositors (thumbnails, multiview) never touch hardware
+      this.options = { blackout: false, freeze: false, brightness: 1, capture: true };
       this.width = canvas.width;
       this.height = canvas.height;
       this._raf = null;

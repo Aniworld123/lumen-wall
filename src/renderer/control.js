@@ -135,6 +135,7 @@
         const st = (layer && webOverlay && webOverlay.stateOf) ? webOverlay.stateOf(layer.id) : null;
         if (st) box.className = `web-status ${st}`;
       }
+      applyCameraGate();
     }, 1500);
     bindHistory();
     pushHistory();
@@ -149,6 +150,10 @@
     bindRecord();
     startDataSources();
     bindKeyboard();
+    applyCameraGate();
+    window.addEventListener('beforeunload', () => {
+      if (LW.cameras) LW.cameras.releaseAll();
+    });
 
     selectedLayerId = (currentScene().layers[0] || {}).id || null;
     renderAll();
@@ -239,7 +244,7 @@
     st.playlist.startedAt = 0;
     st.playlist.loop = st.playlist.loop !== false;
     st.webremote = Object.assign({ enabled: false, port: 7801, pin: '' }, st.webremote || {});
-    st.settings = Object.assign({ outputFps: 60, showGuides: true, connectSeen: false, transition: { type: 'fade', duration: 0.4 } }, st.settings || {});
+    st.settings = Object.assign({ outputFps: 60, showGuides: true, connectSeen: false, cameraAlways: false, transition: { type: 'fade', duration: 0.4 } }, st.settings || {});
     st.settings.transition = Object.assign({ type: 'fade', duration: 0.4 }, st.settings.transition || {});
     st.screens = Array.isArray(st.screens) ? st.screens : [];
     st.screens = st.screens.map((s) => Object.assign({
@@ -391,7 +396,7 @@
     if (!s) return;
     s.enabled = true;
     healDisplayIds();
-    renderOutputs(); renderScreenBar(); renderConnect();
+    renderOutputs(); renderScreenBar(); renderConnect(); applyCameraGate();
     await flushSave();
     if (bridge && bridge.openOutput) bridge.openOutput(s.id);
     if (bridge && bridge.placeOutput && s.displayId != null) {
@@ -407,7 +412,7 @@
     if (!s) return;
     s.enabled = false;
     s.testPattern = false;
-    renderOutputs(); renderScreenBar(); renderConnect();
+    renderOutputs(); renderScreenBar(); renderConnect(); applyCameraGate();
     await flushSave();
     if (bridge && bridge.closeOutput) bridge.closeOutput(s.id);
     setStatus(`${s.name} · ${t('ledOff')}`, 'warn');
@@ -455,6 +460,58 @@
     const hide = $('#nudgeHide');
     if (hide) hide.addEventListener('click', () => { nudgeHidden = true; renderConnect(); });
     renderConnect();
+  }
+
+  /* ------------------------------------------------------------- cameras *
+   * Rule: the app never switches on a webcam / screen capture by itself.
+   * Capture is allowed only while at least one LED screen is on, or when the
+   * operator turns on "always use the camera".
+   */
+  function captureAllowed() {
+    if (!state) return false;
+    if (state.settings && state.settings.cameraAlways) return true;
+    return state.screens.some((s) => !!s.enabled);
+  }
+
+  function camKeyOf(layer) {
+    if (!layer) return 'default';
+    return layer.source === 'screen'
+      ? `screen:${layer.screenId || 'primary'}`
+      : (layer.deviceId || 'default');
+  }
+
+  function camLive(layer) {
+    if (!LW.cameras) return false;
+    const key = camKeyOf(layer);
+    return LW.cameras.status().some((c) => c.key === key && c.live);
+  }
+
+  function applyCameraGate() {
+    const allow = captureAllowed();
+    if (previewComp) previewComp.setOptions({ capture: allow });
+    if (pvwComp) pvwComp.setOptions({ capture: allow });
+    ['a', 'b'].forEach((k) => {
+      const c = dualComps[k];
+      if (c) c.setOptions({ capture: allow });
+    });
+    const open = !!(LW.cameras && LW.cameras.status().some((c) => c.live));
+    const chip = $('#camChip');
+    if (chip) {
+      chip.hidden = !(allow && open);
+      chip.textContent = t('cameraInUse');
+    }
+    // keep the camera block in the inspector honest while the show runs
+    const line = $('#inspector .cam-block .cam-line');
+    if (line) {
+      const layer = selectedLayer();
+      const live = !!(layer && layer.type === 'camera' && camLive(layer));
+      line.innerHTML = `<span class="chip-dot ${live ? 'live' : allow ? 'loading' : 'offline'}"></span>${live ? t('cameraInUse') : allow ? t('cameraReady') : t('cameraOff')}`;
+      const block = line.closest('.cam-block');
+      if (block) block.classList.toggle('live', live);
+      const hint = $('#inspector .cam-block .hint');
+      if (hint) hint.style.display = allow || live ? 'none' : '';
+    }
+    return allow;
   }
 
   /* --------------------------------------------------------------- wizard */
@@ -1049,7 +1106,8 @@
     previewComp.setOptions({
       blackout: !!state.blackout,
       freeze: !!state.freeze,
-      brightness: 1
+      brightness: 1,
+      capture: captureAllowed()
     });
     previewComp.setOverlays(overlayList());
     previewComp.setStinger(stingerScene());
@@ -1114,6 +1172,7 @@
     renderHeader();
     renderStatus();
     renderConnect();
+    applyCameraGate();
     renderPvw();
     renderMultiview();
     renderMedia();
@@ -1431,7 +1490,7 @@
     if (nameEl) nameEl.textContent = sc ? sc.name : '—';
     if (!pvwComp) return;
     if (pvwComp.scene !== sc) pvwComp.setScene(sc);
-    pvwComp.setOptions({ blackout: false, freeze: !!state.freeze, brightness: 1 });
+    pvwComp.setOptions({ blackout: false, freeze: !!state.freeze, brightness: 1, capture: captureAllowed() });
   }
 
   function take() {
@@ -1881,7 +1940,8 @@
         stripComps.set(scene.id, comp);
       }
       if (comp.scene !== scene) comp.setScene(scene);
-      comp.setOptions({ blackout: false, freeze: false, brightness: 1 });
+      // a scene thumbnail must never switch a camera on
+      comp.setOptions({ blackout: false, freeze: false, brightness: 1, capture: false });
       comp.start();
     });
     stripComps.forEach((comp, id) => {
@@ -2834,7 +2894,7 @@
         mvComps.set(id, comp);
       }
       if (comp.scene !== scene) comp.setScene(scene);
-      comp.setOptions({ blackout: false, freeze: false, brightness: 1 });
+      comp.setOptions({ blackout: false, freeze: false, brightness: 1, capture: false });
       if (activeTab === 'multiview') comp.start();
       else comp.stop();
     });
@@ -3377,6 +3437,10 @@
       selectedLayerId = id || null;
       renderLayers(); renderInspector(); updateSelectionBox();
     },
+    /** debug hook: capture flags of every thumbnail compositor (must be false) */
+    thumbnails: () => Array.from(stripComps.values())
+      .concat(Array.from(mvComps.values()))
+      .map((c) => !!(c && c.options && c.options.capture)),
     setVisible(id, on) {
       const l = ((currentScene() || {}).layers || []).find((x) => x.id === id);
       if (!l) return null;
@@ -3886,6 +3950,7 @@
           <label>${t('name')}</label>
           <input type="text" data-key="name" value="${escapeHtml(layer.name || '')}" />
         </div>
+        ${cameraStatusHtml(layer)}
       </div>
       ${groups.map((g) => {
         const list = fields.filter((f) => g.keys.includes(f.key));
@@ -3901,6 +3966,21 @@
           <button class="btn" data-insp-act="dup" style="flex:1"><svg class="ico"><use href="#i-copy"/></svg>${t('duplicate')}</button>
           <button class="btn" data-insp-act="del" style="flex:1"><svg class="ico"><use href="#i-trash"/></svg>${t('remove')}</button>
         </div>
+      </div>`;
+  }
+
+  /** Camera layers say out loud whether the hardware is in use or parked. */
+  function cameraStatusHtml(layer) {
+    if (!layer || layer.type !== 'camera') return '';
+    const live = camLive(layer);
+    const allow = captureAllowed();
+    const line = live ? t('cameraInUse') : allow ? t('cameraReady') : t('cameraOff');
+    return `
+      <div class="insp-section cam-block ${live ? 'live' : ''}">
+        <h3>${t('cameraState')}</h3>
+        <p class="cam-line"><span class="chip-dot ${live ? 'live' : allow ? 'loading' : 'offline'}"></span>${line}</p>
+        ${allow || live ? '' : `<p class="hint">${t('cameraOffHint')}</p>`}
+        <label class="check"><input type="checkbox" data-cam-always ${state.settings.cameraAlways ? 'checked' : ''}/><span>${t('cameraAlways')}</span></label>
       </div>`;
   }
 
@@ -4142,6 +4222,14 @@
         return;
       }
 
+      if (e.target.closest('[data-cam-always]')) {
+        state.settings.cameraAlways = !!e.target.closest('[data-cam-always]').checked;
+        persist();
+        applyCameraGate();
+        renderInspector();
+        setStatus(state.settings.cameraAlways ? t('cameraAlwaysOn') : t('cameraAuto'), 'ok');
+        return;
+      }
       if (e.target.closest('[data-refresh-devices]')) {
         cameraDevices = await LW.listCameras();
         renderInspector();

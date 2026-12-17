@@ -1839,15 +1839,15 @@ body.desk-locked .stage-toolbar .btn:not(#previewTag) { display: none; }
 .conn-dot.ok { background: #7dffb2; box-shadow: 0 0 0 3px rgba(18, 161, 90, 0.22); }
 
 .connect-nudge {
-  position: fixed;
-  top: 70px;
-  left: 50%;
-  transform: translateX(-50%);
-  z-index: 55;
+  display: flex;
+  align-self: center;
+  margin: 6px auto 0;
+  max-width: 100%;
+  z-index: 4;
   display: flex;
   align-items: center;
   gap: 10px;
-  padding: 7px 8px 7px 12px;
+  padding: 6px 8px 6px 12px;
   border-radius: 999px;
   background: var(--white);
   border: 1px solid var(--orange-300);
@@ -1858,6 +1858,7 @@ body.desk-locked .stage-toolbar .btn:not(#previewTag) { display: none; }
 }
 .connect-nudge .ico { width: 14px; height: 14px; color: var(--orange-500); }
 .connect-nudge .btn { height: 26px; }
+.connect-nudge[hidden] { display: none !important; }
 /* a locked desk keeps the connect reminder hidden - no editing while on air */
 body.desk-locked .connect-nudge { display: none !important; }
 
@@ -1949,3 +1950,19 @@ body.desk-locked .connect-nudge { display: none !important; }
   font-size: 10.5px; line-height: 1.5; color: var(--ink-700); white-space: pre-wrap;
 }
 body[data-theme='dark'] .wiz-warn { background: #241a12; }
+
+/* -------------------------------------------------------- camera status */
+.cam-chip {
+  background: rgba(18, 161, 90, 0.14);
+  color: #0d7a44;
+  border: 1px solid rgba(18, 161, 90, 0.35);
+  font-weight: 800;
+}
+.cam-chip[hidden] { display: none !important; }
+.cam-block.live { border-color: rgba(18, 161, 90, 0.4); }
+.cam-line {
+  display: flex; align-items: center; gap: 7px;
+  font-size: 12px; font-weight: 700; color: var(--ink-600);
+  margin-bottom: 8px;
+}
+.cam-block.live .cam-line { color: #0d7a44; }

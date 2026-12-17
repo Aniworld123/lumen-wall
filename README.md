@@ -13,7 +13,7 @@ any second display. **Windows**, **macOS** and **Linux**.
 [![Platform](https://img.shields.io/badge/platform-Windows%20%7C%20macOS%20%7C%20Linux-ff6b00)](#-installation)
 [![Electron](https://img.shields.io/badge/Electron-45-ff8a1e)](https://www.electronjs.org/)
 [![License](https://img.shields.io/badge/license-MIT-ffb27a)](LICENSE)
-[![Tests](https://img.shields.io/badge/tests-118%20checks-12a15a)](scripts/smoke-test.js)
+[![Tests](https://img.shields.io/badge/tests-129%20checks-12a15a)](scripts/smoke-test.js)
 
 [English](#english) · [Tiếng Việt](#tiếng-việt)
 
@@ -41,6 +41,7 @@ No cloud, no account, no subscription. Your show is a single JSON file on your m
 
 | | |
 |---|---|
+| **Camera privacy gate** | A webcam / screen capture only opens while an LED screen is on; thumbnails never touch hardware, streams are released the moment the wall goes off, and a *Camera in use* chip plus an inspector block show the truth. Opt out with **Always use the camera**. |
 | **Connect LED wizard** | **Connect LED** in the header: pick the display, set the wall size, press one button — the output opens fullscreen and paints an alignment pattern; the "can you see it?" branch walks through a five-step checklist with copyable diagnostics. |
 | **Multi-output** | One fullscreen output window per display, each with its own content resolution, scaling mode and brightness. |
 | **Layered scenes** | Text, image, video, **live camera**, clock, countdown, solid, gradient, LED matrix, test pattern. Reorder, blend, rotate, fade. |
@@ -267,6 +268,29 @@ Then, in LumenWall: `Camera` layer → Source **Network stream (MJPEG)** →
 
 No NDI runtime at hand? `node tools/ndi-bridge.js --test` serves a generated test pattern so you can
 check the whole path first.
+
+### Camera privacy: the webcam only opens while the wall is on
+
+Opening LumenWall never switches a webcam on. The rule is one line, and it is enforced in the renderer:
+
+* **Capture is allowed only while at least one LED screen is on.** Turn every screen off and the camera
+  (or the screen-capture layer) is released within a couple of seconds — the LED of the webcam goes dark.
+* **Thumbnails never touch hardware.** Scene-strip cards and multiview cells render with `capture:false`,
+  so a camera layer sitting in a background scene cannot wake the device while you are editing.
+* **One device, shared** by the preview, the preview bus and the dual panes; nothing is opened twice.
+* **A switched-off layer says so**: the stage shows `CAMERA OFF`, the inspector gets a **CAMERA** block at
+  the top (*Camera is off* / *Camera in use* / *Camera on standby*), and a **Camera in use** chip appears
+  above the stage whenever the hardware is really open.
+* **Opt in if you want the camera at the desk**: tick **Always use the camera** in that inspector block
+  and the device stays available even with the LED screens off.
+
+Every stream is stopped on switch-off, on scene change, when the layer is deleted and when the app
+closes; a broken device is retried at most every 5 seconds instead of on every frame.
+
+<div align="center">
+<img src="docs/screenshot-camera-off.png" width="49%" alt="No LED on: the camera is off and says so" />
+<img src="docs/screenshot-camera-live.png" width="49%" alt="LED on: the camera is in use" />
+</div>
 
 ### Phone web remote
 
@@ -741,6 +765,7 @@ Không cần tài khoản, không cloud, không phí thuê bao. Toàn bộ chư�
 
 | | |
 |---|---|
+| **Kiểm soát camera** | Webcam / chụp màn hình chỉ mở khi có màn LED đang bật; ảnh thu nhỏ không đụng phần cứng, luồng hình được nhả ngay khi tắt màn, kèm chip *Camera đang dùng* và khối CAMERA trong bảng Thuộc tính. Muốn khác thì tích **Luôn dùng camera**. |
 | **Trợ lý kết nối LED** | Nút **Kết nối LED** trên thanh trên: chọn màn hình, đặt kích thước, bấm một nút — cửa sổ xuất mở toàn màn hình kèm hình căn chỉnh; nhánh "bạn có thấy không?" dẫn tiếp danh sách 5 bước kiểm tra và phần chẩn đoán sao chép được. |
 | **Nhiều đầu ra** | Mỗi màn hình một cửa sổ xuất toàn màn hình, có độ phân giải nội dung, cách hiển thị và độ sáng riêng. |
 | **Kịch bản nhiều lớp** | Chữ, hình, video, **camera trực tiếp**, đồng hồ, đếm ngược, màu đơn sắc, chuyển màu, ma trận LED, mẫu kiểm tra. |
@@ -843,6 +868,24 @@ Sau đó trong LumenWall: lớp `Camera` → Nguồn **Luồng mạng (MJPEG)** 
 `http://127.0.0.1:8089/stream.mjpg`
 
 Chưa có NDI? Chạy `node tools/ndi-bridge.js --test` để phát mẫu kiểm tra và thử toàn bộ đường truyền.
+
+### Quyền riêng tư camera: camera chỉ mở khi màn LED đang bật
+
+Mở LumenWall không bao giờ tự bật webcam. Quy tắc chỉ một dòng và được thi hành ngay trong renderer:
+
+* **Chỉ cho phép lấy hình khi có ít nhất một màn LED đang bật.** Tắt hết màn là camera (hoặc lớp chụp
+  màn hình) được nhả ra sau vài giây — đèn webcam tắt.
+* **Ảnh thu nhỏ không đụng tới phần cứng.** Thẻ kịch bản trong dải và ô multiview render với
+  `capture:false`, nên lớp camera nằm trong kịch bản khác không thể bật thiết bị khi bạn đang dựng bài.
+* **Một thiết bị dùng chung** cho khung xem trước, bus xem trước và hai khung hình — không mở hai lần.
+* **Lớp bị tắt thì nói rõ**: khung hình hiện `CAMERA OFF`, bảng Thuộc tính có khối **CAMERA** ở trên cùng
+  (*Camera đang tắt* / *Camera đang dùng* / *Camera chờ*), và chip **Camera đang dùng** hiện phía trên
+  khung hình khi phần cứng thật sự mở.
+* **Muốn dùng camera ngay tại bàn**: tích **Luôn dùng camera** trong khối đó, thiết bị sẽ luôn sẵn sàng
+  dù màn LED đang tắt.
+
+Mọi luồng hình đều được dừng khi tắt màn, khi đổi kịch bản, khi xoá lớp và khi đóng app; thiết bị lỗi chỉ
+được thử lại mỗi 5 giây thay vì thử lại ở mọi khung hình.
 
 ### Điều khiển bằng điện thoại
 

@@ -100,6 +100,20 @@ async function testControl() {
 
   // activate the copy used by the feature tests
 
+  // count every hardware request so we can prove the app never opens a camera
+  // on its own (thumbnail compositors must not touch getUserMedia)
+  const mediaCalls = { gum: 0 };
+  Object.defineProperty(window.navigator, 'mediaDevices', {
+    configurable: true,
+    value: {
+      enumerateDevices: () => Promise.resolve([{ kind: 'videoinput', deviceId: 'cam1', label: 'Test camera' }]),
+      getUserMedia: () => {
+        mediaCalls.gum += 1;
+        return Promise.resolve({ getTracks: () => [{ stop() {} }] });
+      }
+    }
+  });
+
   evalFile(window, 'js/i18n.js');
   evalFile(window, 'js/compositor.js');
   evalFile(window, 'js/scenes.js');
@@ -510,6 +524,58 @@ async function testControl() {
   click(doc.querySelector('#outputList [data-act="test"]'));
   await sleep(40);
   check('test pattern button clears again', window.LW.control.state.screens[0].testPattern === false);
+
+  /* --------------------------------------------------- camera privacy gate */
+  check('camera manager is exposed', !!(window.LW.cameras && typeof window.LW.cameras.sweep === 'function'));
+  // the output card is re-rendered on every change, so query it fresh each time
+  const clickToggle = () => click(doc.querySelector('#outputList [data-act="toggle"]'));
+
+  // LED off: the gate closes and the hardware is handed back
+  clickToggle();
+  await sleep(250);
+  check('preview capture closes when the LED is off', window.LW.__previewComp.options.capture === false,
+    String(window.LW.__previewComp.options.capture));
+  window.LW.cameras.sweep(window.performance.now() + 60000);
+  check('camera is released when the LED is off', window.LW.cameras.status().length === 0,
+    JSON.stringify(window.LW.cameras.status()));
+  const gumOff = mediaCalls.gum;
+  await sleep(350);
+  check('nothing is opened while the LED is off', mediaCalls.gum === gumOff, `${mediaCalls.gum} vs ${gumOff}`);
+
+  // LED back on: capture is allowed again
+  clickToggle();
+  await sleep(250);
+  check('preview capture opens when the LED is on', window.LW.__previewComp.options.capture === true);
+
+  // thumbnails (scene strip, multiview) must never ask for hardware
+  const thumbs = window.LW.control.thumbnails();
+  check('scene thumbnails are built with capture off', thumbs.length >= 1 && thumbs.every((v) => v === false),
+    JSON.stringify(thumbs));
+
+  // a compositor that is allowed to capture does open it - once
+  const camCanvas = doc.createElement('canvas');
+  const camComp = new window.LW.Compositor(camCanvas);
+  camComp.resize(160, 90);
+  camComp.setScene({
+    id: 'camscene', background: '#000000',
+    layers: [{ id: 'c1', type: 'camera', source: 'device', visible: true, opacity: 1, x: 0, y: 0, w: 1, h: 1 }]
+  });
+  window.LW.cameras.releaseAll(); // start from a clean device list
+  const gumBefore = mediaCalls.gum;
+  camComp.setOptions({ capture: false });
+  camComp._draw(window.performance.now());
+  check('capture:false still opens nothing', mediaCalls.gum === gumBefore, `${mediaCalls.gum} vs ${gumBefore}`);
+  camComp.setOptions({ capture: true });
+  camComp._draw(window.performance.now());
+  await sleep(60);
+  check('an allowed compositor opens the camera once', mediaCalls.gum === gumBefore + 1, `${mediaCalls.gum} vs ${gumBefore}`);
+  check('the device is shared instead of opened twice',
+    window.LW.cameras.status().filter((c) => c.live).length === 1,
+    JSON.stringify(window.LW.cameras.status()));
+  const released = window.LW.cameras.sweep(window.performance.now() + 60000);
+  check('idle cameras are released again', released >= 1, `${released} released`);
+  window.LW.cameras.releaseAll();
+  check('releaseAll empties the camera list', window.LW.cameras.status().length === 0);
 
   // let the animation loop run a few frames
   await sleep(200);
